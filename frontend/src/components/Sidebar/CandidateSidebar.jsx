@@ -44,10 +44,10 @@ const CandidateSidebar = ({ isCollapsed, onClose }) => {
   };
 
   return (
-    <div className={`h-screen bg-white text-slate-600 flex flex-col p-5 border-r border-slate-100 shadow-sm transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
+    <div className={`h-full bg-white text-slate-600 flex flex-col p-5 border-r border-slate-100 shadow-sm transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
       
       {/* Logo Section */}
-      <div className="flex items-center justify-between px-2 mb-10 mt-2">
+      <div className="flex items-center justify-between px-2 mb-6 lg:mb-10 mt-1 lg:mt-2 flex-shrink-0">
         <div className="flex items-center gap-3 group cursor-pointer">
           <div className="bg-indigo-600 p-2 rounded-xl shadow-md shadow-indigo-100 group-hover:rotate-6 transition-transform">
             <SparklesIcon className="w-6 h-6 text-white" />
@@ -68,7 +68,7 @@ const CandidateSidebar = ({ isCollapsed, onClose }) => {
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 space-y-1 overflow-y-auto pr-1 custom-scrollbar">
+      <nav className="flex-1 min-h-0 space-y-1 overflow-y-auto pr-1 custom-scrollbar">
         {!isCollapsed && (
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] px-4 mb-4">
             Candidate Menu
@@ -105,7 +105,7 @@ const CandidateSidebar = ({ isCollapsed, onClose }) => {
       </nav>
 
       {/* Logout Button Section */}
-      <div className="mt-auto border-t border-slate-100 pt-4">
+      <div className="mt-auto border-t border-slate-100 pt-3 flex-shrink-0">
         <button 
           onClick={handleLogout}
           className={`

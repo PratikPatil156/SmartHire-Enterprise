@@ -11,12 +11,13 @@ const Sidebar = ({ isCollapsed, onClose }) => {
 
   // --- LOGOUT FUNCTION ---
   const handleSignOut = () => {
+    const currentRole = localStorage.getItem('role');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('role');
     localStorage.removeItem('hr_profile_avatar');
     localStorage.removeItem('student_profile_avatar');
-    navigate('/login-candidate'); // Wapas login page par bheja
+    navigate(currentRole === 'hr' ? '/login-hr' : '/login-candidate');
   };
 
   const role = localStorage.getItem('role');
@@ -69,10 +70,10 @@ const Sidebar = ({ isCollapsed, onClose }) => {
   ];
 
   return (
-    <div className={`bg-white h-screen flex flex-col p-4 text-slate-500 border-r border-slate-100 sticky top-0 left-0 z-50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
+    <div className={`bg-white h-full flex flex-col p-4 text-slate-500 border-r border-slate-100 z-50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
       
       {/* Logo Section */}
-      <div className="flex items-center justify-between px-2 mb-10 mt-2">
+      <div className="flex items-center justify-between px-2 mb-6 lg:mb-10 mt-1 lg:mt-2 flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <img
             src="/smarthire-logo.png"
@@ -99,7 +100,7 @@ const Sidebar = ({ isCollapsed, onClose }) => {
       </div>
 
       {/* Navigation Links */}
-      <div className="flex-1 overflow-y-auto space-y-7 pr-2 custom-scrollbar">
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-6 lg:space-y-7 pr-2 custom-scrollbar">
         {menuItems.map((group, idx) => (
           <div key={idx}>
             {!isCollapsed && (
@@ -133,7 +134,7 @@ const Sidebar = ({ isCollapsed, onClose }) => {
       </div>
 
       {/* --- SIGN OUT SECTION --- */}
-      <div className="mt-4 pt-4 border-t border-slate-100">
+      <div className="mt-auto pt-3 border-t border-slate-100 flex-shrink-0">
         <button 
           onClick={handleSignOut}
           className={`w-full flex items-center gap-3 px-4 py-3 rounded-[16px] text-red-500 hover:bg-red-50 transition-all duration-300 group ${isCollapsed ? "justify-center px-2" : ""}`}
