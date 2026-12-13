@@ -1,0 +1,291 @@
+import React, { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
+import AuthSplitShell from '../../components/AuthSplitShell';
+import { authService } from '../../services/api';
+
+/**
+ * Shared Registration view supporting both Candidate and HR role selection.
+ */
+const RegisterView = ({ initialRole = 'candidate' }) => {
+  const { register, handleSubmit } = useForm();
+  const navigate = useNavigate();
+  const [selectedRole, setSelectedRole] = useState(initialRole);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    setSelectedRole(initialRole);
+    setErrorMsg('');
+  }, [initialRole]);
+
+  const isHR = selectedRole === 'hr';
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleRoleSwitch = (role) => {
+    setSelectedRole(role);
+    setErrorMsg('');
+  };
+
+  const onSubmit = async (data) => {
+    setErrorMsg('');
+    if ((data.password || '').length < 8) {
+      setErrorMsg('Password must be at least 8 characters long.');
+      return;
+    }
+    if (data.password !== data.confirmPassword) {
+      setErrorMsg('Passwords do not match!');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const cleanEmail = (data.email || '').trim().toLowerCase();
+      const registerData = {
+        name: data.fullName,
+        email: cleanEmail,
+        password: data.password,
+        role: selectedRole,
+        ...(isHR ? { company: data.company } : {}),
+      };
+
+      await authService.register(registerData);
+
+      if (isHR) {
+        localStorage.setItem(
+          'hr_user',
+          JSON.stringify({
+            email: cleanEmail,
+            password: data.password,
+            fullName: data.fullName,
+            company: data.company,
+          })
+        );
+        showToast('HR Account created! Redirecting to login...', 'success');
+        setTimeout(() => {
+          navigate('/login-hr', {
+            state: { message: 'HR Account Created successfully!', type: 'success' },
+          });
+        }, 1600);
+      } else {
+        localStorage.setItem(
+          'candidate_user',
+          JSON.stringify({
+            email: cleanEmail,
+            password: data.password,
+            fullName: data.fullName,
+          })
+        );
+        showToast('Candidate Account created! Redirecting to login...', 'success');
+        setTimeout(() => {
+          navigate('/login-candidate', {
+            state: { message: 'Candidate Account Created successfully!', type: 'success' },
+          });
+        }, 1600);
+      }
+    } catch (error) {
+      console.error(error);
+      setErrorMsg(error?.message || error || 'Registration failed. Server Error!');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthSplitShell
+      headline="One account, clear next steps"
+      subtitle="Candidates find matching jobs. HR teams screen and shortlist."
+      toast={toast}
+      onCloseToast={() => setToast(null)}
+    >
+      <h2 className="text-[26px] sm:text-[28px] min-[2200px]:text-[34px] font-extrabold text-[#111827] tracking-tight mb-5">
+        Create your account
+      </h2>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {/* Role Radio Selector */}
+        <div>
+          <span className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-2">
+            I am a
+          </span>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { id: 'candidate', label: 'Candidate' },
+              { id: 'hr', label: 'HR' },
+            ].map((option) => {
+              const active = selectedRole === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => handleRoleSwitch(option.id)}
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 min-[2200px]:py-3 rounded-lg border text-sm min-[2200px]:text-base font-medium transition-all ${
+                    active
+                      ? 'border-[#4F46E5] bg-indigo-50/40 text-[#111827]'
+                      : 'border-slate-300 bg-white text-[#475569] hover:border-slate-400'
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      active ? 'border-[#4F46E5]' : 'border-slate-300'
+                    }`}
+                  >
+                    {active && <span className="w-2 h-2 rounded-full bg-[#4F46E5]" />}
+                  </span>
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Full Name */}
+        <div>
+          <label
+            htmlFor="reg-fullname"
+            className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-1.5"
+          >
+            Full name
+          </label>
+          <input
+            id="reg-fullname"
+            {...register('fullName')}
+            placeholder="Your name"
+            required
+            className="w-full px-3.5 py-2.5 min-[2200px]:py-3 bg-white border border-slate-300 rounded-lg text-sm min-[2200px]:text-base text-[#111827] placeholder:text-slate-400 outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-all"
+          />
+        </div>
+
+        {/* Company Name (only when HR is selected) */}
+        {isHR && (
+          <div>
+            <label
+              htmlFor="reg-company"
+              className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-1.5"
+            >
+              Company name
+            </label>
+            <input
+              id="reg-company"
+              {...register('company')}
+              placeholder="Your company"
+              required
+              className="w-full px-3.5 py-2.5 min-[2200px]:py-3 bg-white border border-slate-300 rounded-lg text-sm min-[2200px]:text-base text-[#111827] placeholder:text-slate-400 outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-all"
+            />
+          </div>
+        )}
+
+        {/* Email */}
+        <div>
+          <label
+            htmlFor="reg-email"
+            className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-1.5"
+          >
+            Email
+          </label>
+          <input
+            id="reg-email"
+            {...register('email')}
+            type="email"
+            placeholder={isHR ? 'hr@company.com' : 'you@example.com'}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck="false"
+            required
+            className="w-full px-3.5 py-2.5 min-[2200px]:py-3 bg-white border border-slate-300 rounded-lg text-sm min-[2200px]:text-base text-[#111827] placeholder:text-slate-400 outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-all"
+          />
+        </div>
+
+        {/* Password */}
+        <div>
+          <label
+            htmlFor="reg-password"
+            className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-1.5"
+          >
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="reg-password"
+              {...register('password')}
+              type={showPassword ? 'text' : 'password'}
+              placeholder="At least 8 characters"
+              required
+              className="w-full pl-3.5 pr-10 py-2.5 min-[2200px]:py-3 bg-white border border-slate-300 rounded-lg text-sm min-[2200px]:text-base text-[#111827] placeholder:text-slate-400 outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-all"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Confirm Password */}
+        <div>
+          <label
+            htmlFor="reg-confirm-password"
+            className="block text-xs sm:text-[13px] min-[2200px]:text-sm font-semibold text-[#334155] mb-1.5"
+          >
+            Confirm password
+          </label>
+          <div className="relative">
+            <input
+              id="reg-confirm-password"
+              {...register('confirmPassword')}
+              type={showConfirmPassword ? 'text' : 'password'}
+              placeholder="Type it again"
+              required
+              className="w-full pl-3.5 pr-10 py-2.5 min-[2200px]:py-3 bg-white border border-slate-300 rounded-lg text-sm min-[2200px]:text-base text-[#111827] placeholder:text-slate-400 outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 transition-all"
+            />
+            <button
+              type="button"
+              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>
+
+        {errorMsg && (
+          <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 text-center">
+            {errorMsg}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full bg-[#4F46E5] hover:bg-[#4338CA] text-white py-3 min-[2200px]:py-3.5 rounded-lg text-sm min-[2200px]:text-base font-semibold shadow-sm shadow-indigo-500/20 active:scale-[0.99] transition-all disabled:opacity-50 mt-2"
+        >
+          {loading ? 'Creating account...' : 'Create account'}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-xs sm:text-[13px] min-[2200px]:text-sm text-[#64748B]">
+        Already have an account?{' '}
+        <Link
+          to={isHR ? '/login-hr' : '/login-candidate'}
+          className="font-semibold text-[#4F46E5] hover:text-[#4338CA] transition-colors"
+        >
+          Log in
+        </Link>
+      </p>
+    </AuthSplitShell>
+  );
+};
+
+export default RegisterView;

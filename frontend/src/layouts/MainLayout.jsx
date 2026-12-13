@@ -4,6 +4,7 @@ import Sidebar from '../components/Sidebar/Sidebar'; // HR Sidebar
 import CandidateSidebar from '../components/Sidebar/CandidateSidebar'; // Candidate Sidebar
 import CandidateNavbar from '../components/Navbar/CandidateNavbar';
 import HRNavbar from '../components/Navbar/HRNavbar';
+import AIChatBot from '../components/AIChatBot/AIChatBot';
 
 const MainLayout = () => {
   const location = useLocation();
@@ -79,6 +80,9 @@ const MainLayout = () => {
           </div>
         </main>
       </div>
+
+      {/* Global Floating AI Assistant for HR Portal */}
+      {userRole === 'hr' && <AIChatBot />}
     </div>
   );
 };

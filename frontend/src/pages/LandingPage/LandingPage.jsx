@@ -1,345 +1,468 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Bot, Zap, Shield, BarChart3, Users2, 
-  ArrowRight, Sparkles, BrainCircuit, 
-  Search, FileText, Target, Award, Check, Building2, Laptop, PlayCircle
-} from 'lucide-react';
+import { Menu, X, Check } from 'lucide-react';
+
+const SAMPLE_MATCHES = [
+  {
+    role: 'React Developer',
+    location: 'Pune or remote',
+    score: 95,
+    skills: ['React', 'JavaScript', 'HTML'],
+  },
+  {
+    role: 'Full Stack Developer',
+    location: 'Bengaluru or hybrid',
+    score: 91,
+    skills: ['FastAPI', 'React', 'MySQL'],
+  },
+  {
+    role: 'ML Engineer',
+    location: 'Pune or remote',
+    score: 88,
+    skills: ['Python', 'PyTorch', 'Scikit-learn'],
+  },
+];
+
+const CANDIDATE_STEPS = [
+  {
+    step: '1. Upload your resume',
+    desc: 'Add your PDF and SmartHire picks out your skills.',
+  },
+  {
+    step: '2. Check your AI score',
+    desc: 'See how strong your resume is before you apply.',
+  },
+  {
+    step: '3. Apply and track',
+    desc: 'Save jobs, apply and follow every application in one place.',
+  },
+];
+
+const HR_HIGHLIGHTS = [
+  {
+    title: 'Post job openings',
+    desc: 'Add roles with the skills you need.',
+  },
+  {
+    title: 'Screen and shortlist',
+    desc: 'Review analyzed resumes and pick the right candidates.',
+  },
+  {
+    title: 'Schedule interviews',
+    desc: 'Keep every interview in one place.',
+  },
+  {
+    title: 'Track analytics',
+    desc: 'Follow uploads, shortlists and in-demand skills.',
+  },
+];
+
+const PIPELINE_STAGES = [
+  { label: 'Screened resumes', count: 40, widthClass: 'w-full', isSuccess: false },
+  { label: 'Shortlisted', count: 12, widthClass: 'w-[92%] sm:w-[88%]', isSuccess: false },
+  { label: 'Interviews', count: 6, widthClass: 'w-[84%] sm:w-[76%]', isSuccess: false },
+  { label: 'Hired', count: 2, widthClass: 'w-[76%] sm:w-[64%]', isSuccess: true },
+];
 
 const LandingPage = () => {
-  const [activeTab, setActiveTab] = useState('candidate');
   const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [matchIndex, setMatchIndex] = useState(0);
+
+  const isLoggedIn = Boolean(localStorage.getItem('token'));
+  const userRole = localStorage.getItem('role');
+  const activeMatch = SAMPLE_MATCHES[matchIndex];
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50);
-    };
+    const handleScroll = () => setIsScrolled(window.scrollY > 12);
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const fadeInUp = {
-    initial: { opacity: 0, y: 30 },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true },
-    transition: { duration: 0.6 }
-  };
-
-  const candidateFeatures = [
-    { 
-      icon: <FileText />, 
-      title: "Live AI ATS Resume Scoring", 
-      desc: "Upload your resume in-place and get graded instantly. Know your ATS match score against key skills and structural criteria before applying." 
-    },
-    { 
-      icon: <Target />, 
-      title: "Explore Job Openings", 
-      desc: "Search, view, and filter through active job listings. Find your dream role matching your skill profile and preferences seamlessly." 
-    },
-    { 
-      icon: <Check />, 
-      title: "Real-time Application Tracker", 
-      desc: "Track the active progress of your applications ('applied', 'review', 'interview', 'selected') through a beautifully organized user pipeline dashboard." 
-    }
-  ];
-
-  const hrFeatures = [
-    { 
-      icon: <Users2 />, 
-      title: "Neural Candidate Matcher", 
-      desc: "Instantly semantic-rank candidate profiles. Our deep learning engine screens beyond keyword matches to evaluate core skill-depth and profile relevance with 99% accuracy." 
-    },
-    { 
-      icon: <Zap />, 
-      title: "Smart Tagging Directories", 
-      desc: "Manage candidate pipelines effortlessly. Build and assign custom color-coded recruitment tags and dynamically compile active skill taxonomy directories." 
-    },
-    { 
-      icon: <BarChart3 />, 
-      title: "AI Interview Evaluator", 
-      desc: "Review candidate mock test results. Access speech-to-text transcripts, localized rating statistics, dynamic feedback indicators, and instant recruiter summaries." 
-    },
-    { 
-      icon: <Shield />, 
-      title: "MoM Growth & Activity Audits", 
-      desc: "Track pipeline flows with Month-over-Month growth statistics, active stream charts, and secure privacy-filtered HR activity audit trails." 
-    }
-  ];
+  const candidateDestination =
+    isLoggedIn && userRole === 'candidate' ? '/dashboard' : '/register-candidate';
+  const hrDestination =
+    isLoggedIn && userRole === 'hr' ? '/dashboard' : '/login-hr';
 
   return (
-    <div className="min-h-screen bg-[#070b13] text-slate-100 font-sans selection:bg-blue-600 selection:text-white overflow-x-hidden scroll-smooth relative">
-      
-      {/* Decorative Ambient Background Gradients */}
-      <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-blue-600/10 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute top-1/3 right-1/4 w-[700px] h-[700px] bg-indigo-600/10 rounded-full blur-[160px] pointer-events-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-[600px] h-[600px] bg-purple-600/5 rounded-full blur-[150px] pointer-events-none" />
+    <div className="min-h-screen bg-white text-[#111827] font-sans antialiased selection:bg-[#4F46E5] selection:text-white overflow-x-clip">
+      {/* --- NAVBAR --- */}
+      <header
+        className={`sticky top-0 z-50 transition-all duration-300 bg-white/95 backdrop-blur-md ${
+          isScrolled ? 'border-b border-slate-200/80 shadow-sm' : 'border-b border-slate-100'
+        }`}
+      >
+        <div className="max-w-[1280px] 2xl:max-w-[1440px] min-[2200px]:max-w-[1840px] mx-auto px-5 sm:px-8 lg:px-12 2xl:px-16 h-16 sm:h-[78px] 2xl:h-[86px] min-[2200px]:h-[98px] flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="text-[22px] sm:text-2xl min-[2200px]:text-[28px] font-extrabold tracking-tight text-[#111827] hover:opacity-85 transition-opacity shrink-0"
+          >
+            SmartHire
+          </button>
 
-      {/* --- PREMIUM NAVBAR --- */}
-      <nav className={`fixed top-0 w-full z-[100] transition-all duration-500 ${
-        isScrolled 
-        ? "bg-[#070b13]/85 backdrop-blur-xl py-4 border-b border-slate-800 shadow-2xl shadow-slate-950/50" 
-        : "bg-transparent py-7"
-      }`}>
-        <div className="max-w-[1400px] mx-auto px-8 flex items-center justify-between">
-          
-          <div className="flex items-center gap-2.5 group cursor-pointer" onClick={() => window.scrollTo({top: 0, behavior: 'smooth'})}>
-            <div className="p-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-lg shadow-blue-500/20">
-              <BrainCircuit className="text-white" size={26} />
+          {/* Desktop & Tablet Navigation */}
+          <nav className="hidden md:flex items-center">
+            <div className="flex items-center gap-6 lg:gap-10 min-[2200px]:gap-14 mr-7 lg:mr-10 min-[2200px]:mr-14">
+              <a
+                href="#candidates"
+                className="text-[15px] 2xl:text-base min-[2200px]:text-lg font-medium text-[#475569] hover:text-[#111827] transition-colors whitespace-nowrap"
+              >
+                For candidates
+              </a>
+              <a
+                href="#hr-portal"
+                className="text-[15px] 2xl:text-base min-[2200px]:text-lg font-medium text-[#475569] hover:text-[#111827] transition-colors whitespace-nowrap"
+              >
+                For HR
+              </a>
             </div>
-            <span className="text-2xl font-[1000] tracking-tighter text-white">
-              SmartHire<span className="text-blue-500">.</span>
-            </span>
-          </div>
-          
-          <div className="hidden md:flex items-center gap-10 text-[12px] font-black uppercase tracking-[0.15em] text-slate-400">
-            <a href="#features" className="hover:text-blue-400 transition-colors">Features</a>
-            <a href="#pricing" className="hover:text-blue-400 transition-colors">Pricing</a>
-            <a href="#about" className="hover:text-blue-400 transition-colors">About</a>
-          </div>
 
-          <div className="flex items-center gap-8">
-            <Link to="/login-candidate" className="text-xs font-black uppercase tracking-widest text-slate-300 hover:text-blue-400 transition-colors">
-              Sign In
-            </Link>
-            <Link to="/register-candidate" className="relative overflow-hidden bg-slate-900 border border-slate-800 text-white px-8 py-3.5 rounded-full text-[12px] font-black uppercase tracking-widest group shadow-xl active:scale-95 transition-all">
-              <span className="relative z-10 flex items-center gap-2">Get Started <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform"/></span>
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-            </Link>
-          </div>
+            {isLoggedIn ? (
+              <Link
+                to="/dashboard"
+                className="bg-[#4F46E5] hover:bg-[#4338CA] text-white px-5 py-2.5 min-[2200px]:px-7 min-[2200px]:py-3 rounded-lg text-[15px] 2xl:text-base min-[2200px]:text-lg font-semibold shadow-sm transition-all active:scale-[0.98] whitespace-nowrap"
+              >
+                Go to Dashboard
+              </Link>
+            ) : (
+              <div className="flex items-center gap-4 lg:gap-6 min-[2200px]:gap-8">
+                <Link
+                  to="/login-candidate"
+                  className="text-[15px] 2xl:text-base min-[2200px]:text-lg font-semibold text-[#334155] hover:text-[#111827] px-2 py-1.5 transition-colors whitespace-nowrap"
+                >
+                  Log in
+                </Link>
+                <Link
+                  to="/register-candidate"
+                  className="bg-[#4F46E5] hover:bg-[#4338CA] text-white px-5 py-2.5 min-[2200px]:px-7 min-[2200px]:py-3 rounded-lg text-[15px] 2xl:text-base min-[2200px]:text-lg font-semibold shadow-sm shadow-indigo-500/20 transition-all active:scale-[0.98] whitespace-nowrap"
+                >
+                  Sign up free
+                </Link>
+              </div>
+            )}
+          </nav>
+
+          {/* Mobile Menu Toggle */}
+          <button
+            type="button"
+            aria-label="Toggle Menu"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="md:hidden p-2.5 -mr-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
         </div>
-      </nav>
+
+        {/* Mobile Dropdown */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="md:hidden border-t border-slate-100 bg-white px-5 py-5 space-y-1.5 overflow-hidden shadow-lg"
+            >
+              <a
+                href="#candidates"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-3 px-3 rounded-lg text-base font-medium text-slate-700 hover:bg-slate-50 hover:text-[#111827] transition-colors"
+              >
+                For candidates
+              </a>
+              <a
+                href="#hr-portal"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-3 px-3 rounded-lg text-base font-medium text-slate-700 hover:bg-slate-50 hover:text-[#111827] transition-colors"
+              >
+                For HR
+              </a>
+              {isLoggedIn ? (
+                <div className="pt-3 border-t border-slate-100">
+                  <Link
+                    to="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-center bg-[#4F46E5] hover:bg-[#4338CA] text-white py-3 rounded-lg text-base font-semibold"
+                  >
+                    Go to Dashboard
+                  </Link>
+                </div>
+              ) : (
+                <div className="pt-3 mt-2 flex flex-col gap-3 border-t border-slate-100">
+                  <Link
+                    to="/login-candidate"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-center py-3 rounded-lg border border-slate-200 text-base font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    to="/register-candidate"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-center bg-[#4F46E5] hover:bg-[#4338CA] text-white py-3 rounded-lg text-base font-semibold shadow-sm"
+                  >
+                    Sign up free
+                  </Link>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </header>
 
       {/* --- HERO SECTION --- */}
-      <section className="pt-56 pb-24 px-6 relative z-10">
-        <div className="max-w-[1200px] mx-auto text-center">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center">
-            
-            <div className="inline-flex items-center gap-2 bg-blue-950/60 border border-blue-800/40 text-blue-400 px-4 py-1.5 rounded-full text-[12px] font-black uppercase tracking-[0.15em] mb-10 shadow-inner">
-              <Sparkles size={14} className="animate-pulse text-indigo-400" /> Production-Ready AI Recruitment Suite
-            </div>
-            
-            <h1 className="text-5xl md:text-8xl font-[1000] leading-[1.05] tracking-[-0.04em] text-white mb-8">
-              AI ATS & Intelligent <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400">Recruitment Evolved.</span>
+      <section className="bg-gradient-to-b from-[#F4F6FF] via-[#F1F4FE] to-[#EEF1FC] border-b border-indigo-100/60">
+        <div className="max-w-[1280px] 2xl:max-w-[1440px] min-[2200px]:max-w-[1840px] mx-auto px-5 sm:px-8 lg:px-12 2xl:px-16 py-12 sm:py-16 lg:py-28 min-[2200px]:py-36 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Content */}
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="lg:col-span-6 text-left"
+          >
+            <h1 className="text-[32px] sm:text-[44px] lg:text-[54px] 2xl:text-[60px] min-[2200px]:text-[72px] font-extrabold text-[#111827] leading-[1.12] tracking-[-0.025em]">
+              Find the jobs that
+              <br />
+              match your resume
             </h1>
-            
-            <p className="text-lg md:text-xl text-slate-400 max-w-2xl font-medium leading-relaxed mb-12">
-              Bridging the loop between top-tier candidates and enterprise recruiters. Analyze ATS resumes, explore live job openings, and build dynamic tag workflows.
+
+            <p className="mt-4 sm:mt-5 min-[2200px]:mt-7 text-base sm:text-[17px] 2xl:text-lg min-[2200px]:text-xl text-[#64748B] leading-relaxed max-w-[460px] min-[2200px]:max-w-[580px]">
+              Upload your resume once. SmartHire reads your skills, scores your resume and shows roles that fit you.
             </p>
-            
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-5">
-              <Link to="/login-candidate" className="group bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white px-9 py-5 rounded-2xl font-black text-lg shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3 active:scale-95">
-                <Laptop size={20} /> Candidate Portal <ArrowRight className="group-hover:translate-x-1.5 transition-transform" />
+
+            <div className="mt-7 sm:mt-8 min-[2200px]:mt-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 min-[2200px]:gap-5">
+              <Link
+                to={candidateDestination}
+                className="bg-[#4F46E5] hover:bg-[#4338CA] text-white px-6 py-3.5 sm:py-3 min-[2200px]:px-8 min-[2200px]:py-4 rounded-lg text-[15px] sm:text-sm min-[2200px]:text-base font-semibold text-center shadow-md shadow-indigo-500/20 transition-all active:scale-[0.98]"
+              >
+                Upload my resume
               </Link>
-              <Link to="/login-hr" className="group bg-slate-900 hover:bg-slate-800/80 border border-slate-800 text-slate-200 px-9 py-5 rounded-2xl font-black text-lg transition-all flex items-center gap-3 active:scale-95 shadow-xl">
-                <Building2 size={20} className="text-indigo-400" /> HR/Recruiter Portal <ArrowRight className="group-hover:translate-x-1.5 transition-transform text-indigo-400" />
+              <Link
+                to={hrDestination}
+                className="bg-white hover:bg-slate-50 text-[#1E293B] border border-slate-200/90 px-6 py-3.5 sm:py-3 min-[2200px]:px-8 min-[2200px]:py-4 rounded-lg text-[15px] sm:text-sm min-[2200px]:text-base font-semibold text-center shadow-sm transition-all active:scale-[0.98]"
+              >
+                I&apos;m an HR
               </Link>
             </div>
+          </motion.div>
 
+          {/* Right Example Match Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 22 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.1 }}
+            className="lg:col-span-6"
+          >
+            <div className="bg-white rounded-2xl p-5 sm:p-7 min-[2200px]:p-9 shadow-[0_20px_50px_-14px_rgba(30,41,59,0.12)] border border-slate-100 w-full max-w-[460px] 2xl:max-w-[520px] min-[2200px]:max-w-[620px] mx-auto lg:ml-auto">
+              <div className="flex items-center justify-between mb-3 min-[2200px]:mb-4">
+                <span className="text-xs min-[2200px]:text-sm font-medium text-slate-400">
+                  Example match
+                </span>
+                {/* Subtle interactive dots to preview different roles */}
+                <div className="flex items-center gap-1.5" aria-label="Switch sample role">
+                  {SAMPLE_MATCHES.map((sample, idx) => (
+                    <button
+                      key={sample.role}
+                      type="button"
+                      onClick={() => setMatchIndex(idx)}
+                      title={sample.role}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === matchIndex
+                          ? 'w-4 bg-[#4F46E5]'
+                          : 'w-1.5 bg-slate-200 hover:bg-slate-300'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeMatch.role}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <div className="flex items-start justify-between gap-3 sm:gap-4">
+                    <div>
+                      <h2 className="text-base sm:text-lg min-[2200px]:text-2xl font-bold text-[#111827] leading-snug">
+                        {activeMatch.role}
+                      </h2>
+                      <p className="text-xs min-[2200px]:text-sm text-[#64748B] mt-0.5">
+                        {activeMatch.location}
+                      </p>
+                    </div>
+                    <span className="text-2xl sm:text-3xl min-[2200px]:text-4xl font-extrabold text-[#059669] tracking-tight tabular-nums">
+                      {activeMatch.score}%
+                    </span>
+                  </div>
+
+                  {/* Match Progress Bar */}
+                  <div className="mt-4 min-[2200px]:mt-5 h-2 min-[2200px]:h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${activeMatch.score}%` }}
+                      transition={{ duration: 0.7, ease: 'easeOut' }}
+                      className="h-full bg-[#059669] rounded-full"
+                    />
+                  </div>
+
+                  {/* Matched Skill Pills */}
+                  <div className="mt-5 min-[2200px]:mt-6 flex flex-wrap gap-2 min-[2200px]:gap-2.5">
+                    {activeMatch.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="inline-flex items-center gap-1 px-3 py-1 min-[2200px]:px-4 min-[2200px]:py-1.5 rounded-md bg-[#ECFDF5] text-[#065F46] text-xs min-[2200px]:text-sm font-medium border border-[#D1FAE5]/70"
+                      >
+                        {skill}
+                        <Check size={12} strokeWidth={2.5} className="text-[#059669]" />
+                      </span>
+                    ))}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </motion.div>
         </div>
       </section>
 
-      {/* --- ABOUT & STATISTICS SECTION --- */}
-      <section id="about" className="py-24 bg-slate-950/40 border-y border-slate-900 px-6 relative z-10">
-        <div className="max-w-[1200px] mx-auto">
-          <div className="grid lg:grid-cols-2 gap-16 items-center">
-            
-            <motion.div {...fadeInUp}>
-              <h4 className="text-blue-500 font-black tracking-[0.2em] uppercase text-sm mb-4">Core Ecosystem</h4>
-              <h2 className="text-4xl md:text-6xl font-[1000] text-white leading-[0.95] tracking-tighter mb-6">
-                Engineered for <br />Precision Hiring.
-              </h2>
-              <p className="text-slate-400 font-medium leading-relaxed max-w-lg mb-4">
-                SmartHire integrates deep semantic parsing, responsive skill maps, and audio-text simulated mock interview evaluations to optimize technical workflows.
-              </p>
-              <div className="flex items-center gap-3 text-slate-300 font-bold text-sm bg-slate-900/60 p-4 rounded-xl border border-slate-800/80 max-w-sm">
-                <Shield className="text-blue-500 flex-shrink-0" size={20} />
-                <span>Privacy-gated activity logging standard.</span>
-              </div>
-            </motion.div>
+      {/* --- CANDIDATE STEPS SECTION --- */}
+      <section id="candidates" className="bg-white py-14 sm:py-20 lg:py-24 min-[2200px]:py-32 scroll-mt-16 sm:scroll-mt-[78px] 2xl:scroll-mt-[86px] min-[2200px]:scroll-mt-[98px]">
+        <div className="max-w-[1280px] 2xl:max-w-[1440px] min-[2200px]:max-w-[1840px] mx-auto px-5 sm:px-8 lg:px-12 2xl:px-16">
+          <motion.h2
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.4 }}
+            className="text-2xl sm:text-[28px] 2xl:text-[32px] min-[2200px]:text-[40px] font-extrabold text-[#111827] tracking-tight mb-9 sm:mb-12 min-[2200px]:mb-16"
+          >
+            From resume to application
+          </motion.h2>
 
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { label: "Resumes Evaluated", val: "10,000+" },
-                { label: "Interview Sessions", val: "25,000+" },
-                { label: "Pipeline Tags Made", val: "99.8%" },
-                { label: "Recruiter Efficiency", val: "10x Faster" }
-              ].map((s, i) => (
-                <div key={i} className="p-8 bg-slate-900/30 backdrop-blur-md rounded-2xl border border-slate-800/80 hover:border-slate-700/60 transition-all group">
-                  <div className="text-3xl font-[1000] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400 mb-1 group-hover:scale-105 transition-transform origin-left">{s.val}</div>
-                  <div className="text-slate-500 font-bold text-xs uppercase tracking-widest">{s.label}</div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12 min-[2200px]:gap-16">
+            {CANDIDATE_STEPS.map((item, idx) => (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.4, delay: idx * 0.08 }}
+                className="group"
+              >
+                <h3 className="text-base min-[2200px]:text-xl font-bold text-[#111827] mb-2 min-[2200px]:mb-3 group-hover:text-[#4F46E5] transition-colors">
+                  {item.step}
+                </h3>
+                <p className="text-sm min-[2200px]:text-base text-[#64748B] leading-relaxed md:max-w-xs min-[2200px]:max-w-sm">
+                  {item.desc}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* --- HR PORTAL SECTION --- */}
+      <section id="hr-portal" className="bg-[#17123B] text-white py-14 sm:py-20 lg:py-28 min-[2200px]:py-36 scroll-mt-16 sm:scroll-mt-[78px] 2xl:scroll-mt-[86px] min-[2200px]:scroll-mt-[98px]">
+        <div className="max-w-[1280px] 2xl:max-w-[1440px] min-[2200px]:max-w-[1840px] mx-auto px-5 sm:px-8 lg:px-12 2xl:px-16 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+          {/* Left HR Features */}
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.45 }}
+            className="lg:col-span-6"
+          >
+            <h2 className="text-2xl sm:text-3xl lg:text-[34px] 2xl:text-[38px] min-[2200px]:text-[44px] font-extrabold text-white tracking-tight mb-7 sm:mb-9 min-[2200px]:mb-11">
+              HR portal: from resume to hire
+            </h2>
+
+            <div className="space-y-5 sm:space-y-6 min-[2200px]:space-y-7">
+              {HR_HIGHLIGHTS.map((item) => (
+                <div key={item.title}>
+                  <h3 className="text-[15px] min-[2200px]:text-lg font-bold text-white">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm min-[2200px]:text-base text-slate-300/85 mt-0.5 leading-relaxed">
+                    {item.desc}
+                  </p>
                 </div>
               ))}
             </div>
 
-          </div>
-        </div>
-      </section>
-
-      {/* --- INTERACTIVE FEATURES SECTION --- */}
-      <section id="features" className="py-28 px-6 relative z-10">
-        <div className="max-w-[1200px] mx-auto text-center">
-          
-          <h2 className="text-4xl md:text-6xl font-[1000] tracking-tight mb-8 text-white">
-            Tailored Core <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">Dashboards.</span>
-          </h2>
-          <p className="text-slate-400 font-medium text-lg max-w-2xl mx-auto mb-14">
-            Toggle between candidate and HR perspectives to explore the exact layout-level capabilities configured inside our portals.
-          </p>
-
-          <div className="inline-flex p-1.5 bg-slate-900/60 border border-slate-800 rounded-2xl mb-16 shadow-2xl">
-            <button 
-              onClick={() => setActiveTab('candidate')} 
-              className={`flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-base font-black transition-all duration-300 ${
-                activeTab === 'candidate' 
-                ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20' 
-                : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Laptop size={18} /> Candidate Workspace
-            </button>
-            <button 
-              onClick={() => setActiveTab('hr')} 
-              className={`flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-base font-black transition-all duration-300 ${
-                activeTab === 'hr' 
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/20' 
-                : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Building2 size={18} /> HR / Recruiter Workspace
-            </button>
-          </div>
-
-          <div className="min-h-[350px]">
-            <AnimatePresence mode="wait">
-              <motion.div 
-                key={activeTab} 
-                initial={{ opacity: 0, y: 15 }} 
-                animate={{ opacity: 1, y: 0 }} 
-                exit={{ opacity: 0, y: -15 }} 
-                transition={{ duration: 0.3 }} 
-                className={`grid md:grid-cols-2 ${activeTab === 'candidate' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-6`}
+            <div className="mt-8 sm:mt-10 min-[2200px]:mt-12">
+              <Link
+                to="/register-hr"
+                className="block sm:inline-block w-full sm:w-auto text-center bg-white hover:bg-slate-100 text-[#111827] px-6 py-3.5 sm:py-3 min-[2200px]:px-8 min-[2200px]:py-4 rounded-lg text-[15px] sm:text-sm min-[2200px]:text-base font-semibold shadow-lg transition-all active:scale-[0.98]"
               >
-                {(activeTab === 'candidate' ? candidateFeatures : hrFeatures).map((feat, i) => (
-                  <div 
-                    key={i} 
-                    className="p-8 rounded-2xl border text-left transition-all duration-300 hover:-translate-y-2 bg-slate-900/20 border-slate-800/80 hover:border-slate-700/60 shadow-lg"
-                  >
-                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-6 shadow-md ${
-                      activeTab === 'candidate' 
-                      ? 'bg-blue-600/10 text-blue-400 border border-blue-800/30' 
-                      : 'bg-indigo-600/10 text-indigo-400 border border-indigo-800/30'
-                    }`}>
-                      {React.cloneElement(feat.icon, { size: 22 })}
-                    </div>
-                    <h3 className="text-xl font-black mb-3 text-white tracking-tight">{feat.title}</h3>
-                    <p className="text-slate-400 text-sm font-medium leading-relaxed">{feat.desc}</p>
-                  </div>
-                ))}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-        </div>
-      </section>
-
-      {/* --- PRICING SECTION --- */}
-      <section id="pricing" className="py-24 bg-slate-950/40 border-t border-slate-900 px-6 relative z-10">
-        <div className="max-w-[1200px] mx-auto text-center">
-          
-          <motion.div {...fadeInUp}>
-            <h2 className="text-4xl md:text-5xl font-[1000] mb-4 text-white tracking-tight">
-              Flexible Plans, <span className="text-blue-400">Zero Friction.</span>
-            </h2>
-            <p className="text-slate-400 max-w-xl mx-auto mb-16 font-medium">
-              Start building your profile or evaluating applicants today.
-            </p>
+                Create HR account
+              </Link>
+            </div>
           </motion.div>
 
-          <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-            
-            {/* Candidate Plan */}
-            <div className="p-10 rounded-2xl bg-slate-900/30 border border-slate-800 text-left hover:border-blue-800/60 transition-all flex flex-col justify-between">
-              <div>
-                <h3 className="text-xs font-black mb-1 uppercase tracking-widest text-slate-500">Candidate Access</h3>
-                <div className="flex items-baseline gap-1 mb-6">
-                  <span className="text-5xl font-[1000] text-white">$0</span>
-                  <span className="text-slate-500 font-bold uppercase tracking-widest text-[10px]">Free Tier</span>
-                </div>
-                <div className="space-y-3.5 mb-10">
-                  {['In-Place Resume Uploading', 'Instant ATS Resume Scoring', 'Explore Job Openings', 'Real-time Application Tracker'].map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-3 font-bold text-sm text-slate-300">
-                      <Check size={16} className="text-blue-500 flex-shrink-0" /> {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <Link 
-                to="/register-candidate" 
-                className="block w-full py-4 bg-slate-900 border border-slate-800 hover:border-blue-600 text-slate-200 text-center rounded-xl font-black uppercase tracking-widest hover:text-white transition-all text-xs"
-              >
-                Create Candidate Account
-              </Link>
-            </div>
+          {/* Right Example Hiring Pipeline Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 22 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+            className="lg:col-span-6"
+          >
+            <div className="bg-white rounded-2xl p-5 sm:p-7 min-[2200px]:p-9 shadow-2xl max-w-[460px] 2xl:max-w-[520px] min-[2200px]:max-w-[620px] mx-auto lg:ml-auto w-full">
+              <h3 className="text-base min-[2200px]:text-xl font-bold text-[#111827] mb-5 min-[2200px]:mb-6">
+                Example hiring pipeline
+              </h3>
 
-            {/* HR/Recruiter Plan */}
-            <div className="p-10 rounded-2xl bg-slate-950/80 border border-slate-800 text-left hover:border-indigo-800/60 transition-all flex flex-col justify-between relative overflow-hidden shadow-2xl shadow-indigo-500/5">
-              <div className="absolute top-0 right-0 bg-indigo-600 text-white px-4 py-1 text-[9px] font-black uppercase tracking-[0.2em] rounded-bl-lg">Enterprise</div>
-              <div>
-                <h3 className="text-xs font-black mb-1 uppercase tracking-widest text-slate-500">Recruiter License</h3>
-                <div className="flex items-baseline gap-1 mb-6">
-                  <span className="text-5xl font-[1000] text-white">$99</span>
-                  <span className="text-slate-500 font-bold uppercase tracking-widest text-[10px]">/ month</span>
-                </div>
-                <div className="space-y-3.5 mb-10">
-                  {['Semantic Candidate Ranking', 'Smart Recruitment Tag Directories', 'MoM Growth Analytics', 'Privacy-Gated Audit Logs'].map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-3 font-bold text-sm text-slate-300">
-                      <Check size={16} className="text-indigo-500 flex-shrink-0" /> {item}
-                    </div>
-                  ))}
-                </div>
+              <div className="space-y-3 min-[2200px]:space-y-4 flex flex-col items-center">
+                {PIPELINE_STAGES.map((stage, idx) => (
+                  <motion.div
+                    key={stage.label}
+                    initial={{ opacity: 0, scaleX: 0.92 }}
+                    whileInView={{ opacity: 1, scaleX: 1 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.35, delay: idx * 0.08 }}
+                    className={`${stage.widthClass} flex items-center justify-between px-4 py-3 min-[2200px]:px-5 min-[2200px]:py-4 rounded-xl text-sm min-[2200px]:text-base transition-transform hover:scale-[1.015] ${
+                      stage.isSuccess
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#F3F5FB] text-[#334155]'
+                    }`}
+                  >
+                    <span className="font-medium whitespace-nowrap">{stage.label}</span>
+                    <span
+                      className={`font-bold tabular-nums ml-2 ${
+                        stage.isSuccess ? 'text-[#065F46]' : 'text-[#111827]'
+                      }`}
+                    >
+                      {stage.count}
+                    </span>
+                  </motion.div>
+                ))}
               </div>
-              <Link 
-                to="/register-hr" 
-                className="block w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-center rounded-xl font-black uppercase tracking-widest hover:from-blue-500 hover:to-indigo-500 transition-all text-xs shadow-lg shadow-indigo-500/10"
-              >
-                Register Recruiter Portal
-              </Link>
             </div>
-
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* --- SLIDING MARQUEE --- */}
-      <div className="py-14 overflow-hidden border-y border-slate-900 bg-slate-950/60 pointer-events-none">
-        <motion.div 
-          animate={{ x: [0, -1200] }} 
-          transition={{ duration: 25, repeat: Infinity, ease: "linear" }} 
-          className="flex gap-16 whitespace-nowrap"
-        >
-          {[1, 2, 3].map((i) => (
-            <span key={i} className="text-5xl font-black text-slate-800 uppercase tracking-tighter italic">
-               SmartHire AI Ecosystem • Next Gen Talent • Ethical Intelligence • Seamless Matching • Custom Recruiter Tags • Live ATS Resume Grading • Real-time Mock Interviews •
-            </span>
-          ))}
-        </motion.div>
-      </div>
-
-      {/* --- FOOTER --- */}
-      <footer id="contact" className="py-20 text-center border-t border-slate-900 bg-[#070b13] px-6 relative z-10">
-        <div className="flex items-center justify-center gap-2.5 mb-6">
-          <BrainCircuit className="text-blue-500" size={28} />
-          <span className="text-2xl font-[1000] tracking-tighter text-white">SmartHire<span className="text-blue-500">.</span></span>
-        </div>
-        <p className="text-slate-500 font-bold text-xs uppercase tracking-[0.3em] mb-10">The Future of Intelligent Recruitment</p>
-        <div className="flex justify-center gap-10 text-slate-500 font-black text-xs uppercase tracking-widest">
-          <a href="#" className="hover:text-blue-400 transition-all">Privacy Policy</a>
-          <a href="#" className="hover:text-blue-400 transition-all">Terms of Service</a>
-          <a href="#" className="hover:text-blue-400 transition-all">Security</a>
-          <a href="#" className="hover:text-blue-400 transition-all">Support Desk</a>
+      {/* --- CLEAN MINIMAL FOOTER --- */}
+      <footer className="bg-[#120E30] border-t border-white/10 py-8 min-[2200px]:py-10 text-slate-400">
+        <div className="max-w-[1280px] 2xl:max-w-[1440px] min-[2200px]:max-w-[1840px] mx-auto px-5 sm:px-8 lg:px-12 2xl:px-16 flex flex-col md:flex-row items-center justify-between gap-4 text-xs min-[2200px]:text-sm text-center md:text-left">
+          <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3">
+            <span className="font-bold text-white text-sm">SmartHire</span>
+            <span className="hidden sm:inline text-slate-500">•</span>
+            <span>AI Resume Analyzer &amp; Job Recommendation System</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6 font-medium">
+            <Link to="/login-candidate" className="hover:text-white transition-colors">
+              Candidate Login
+            </Link>
+            <Link to="/login-hr" className="hover:text-white transition-colors">
+              HR Login
+            </Link>
+            <Link to="/register-candidate" className="hover:text-white transition-colors">
+              Sign Up
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

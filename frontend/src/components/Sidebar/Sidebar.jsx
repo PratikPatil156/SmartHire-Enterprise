@@ -1,22 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, Users, FileSearch, Star, 
-  Calendar, Tags, BarChart3, History, Bot,
-  Shield, User, BriefcaseBusiness, LogOut,
-  AlertCircle, X
+  Calendar, Tags, BarChart3, History,
+  Shield, User, BriefcaseBusiness, LogOut, X
 } from 'lucide-react';
 
 const Sidebar = ({ isCollapsed, onClose }) => {
   const navigate = useNavigate();
-  const [toast, setToast] = useState(null);
-
-  const showToast = (message, type = "info") => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 3000);
-  };
 
   // --- LOGOUT FUNCTION ---
   const handleSignOut = () => {
@@ -81,16 +72,17 @@ const Sidebar = ({ isCollapsed, onClose }) => {
     <div className={`bg-white h-screen flex flex-col p-4 text-slate-500 border-r border-slate-100 sticky top-0 left-0 z-50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
       
       {/* Logo Section */}
-      <div className="flex items-center justify-between px-3 mb-10 mt-2">
-        <div className="flex items-center gap-3">
-          <div className="bg-blue-600 p-2.5 rounded-[14px] shadow-lg shadow-blue-100 flex-shrink-0">
-            <Bot className="text-white" size={22} />
-          </div>
+      <div className="flex items-center justify-between px-2 mb-10 mt-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src="/smarthire-logo.png"
+            alt="SmartHire Logo"
+            className="w-10 h-10 rounded-[12px] shadow-md shadow-indigo-100 flex-shrink-0 object-contain"
+          />
           {!isCollapsed && (
-            <div>
-              <h1 className="text-slate-800 font-black text-sm leading-tight uppercase tracking-tighter">AI Resume</h1>
-              <p className="text-[10px] text-blue-500 font-black tracking-widest uppercase">Enterprise</p>
-            </div>
+            <span className="text-slate-900 font-black text-2xl tracking-tighter">
+              SmartHire
+            </span>
           )}
         </div>
         
@@ -111,7 +103,7 @@ const Sidebar = ({ isCollapsed, onClose }) => {
         {menuItems.map((group, idx) => (
           <div key={idx}>
             {!isCollapsed && (
-              <p className="text-[10px] font-black text-slate-300 mb-4 px-4 tracking-[0.15em] uppercase">
+              <p className="text-[11px] font-black text-slate-700 mb-4 px-4 tracking-[0.15em] uppercase">
                 {group.section}
               </p>
             )}
@@ -152,42 +144,6 @@ const Sidebar = ({ isCollapsed, onClose }) => {
           {!isCollapsed && <span className="text-[13px] font-bold tracking-tight">Sign Out</span>}
         </button>
       </div>
-
-      {/* Bottom AI Assistant Card */}
-      {!isCollapsed && (
-        <div className="mt-4 bg-gradient-to-b from-slate-50 to-white border border-slate-100 p-5 rounded-[24px] shadow-sm mb-2 flex-shrink-0">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="bg-white p-2 rounded-xl shadow-md border border-slate-50">
-              <Bot size={18} className="text-blue-600" />
-            </div>
-            <span className="text-[12px] font-black text-slate-800 uppercase tracking-tight">AI Assistant</span>
-          </div>
-          <button 
-            onClick={() => showToast("Feature currently not available.", "info")}
-            className="w-full bg-[#0f172a] hover:bg-slate-800 text-white text-[11px] font-bold py-3 rounded-[14px] transition-all uppercase tracking-wider"
-          >
-            Ask AI Now
-          </button>
-        </div>
-      )}
-
-      {/* Premium Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-8 right-8 z-[999] flex items-center gap-3 bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl border border-slate-800 animate-in slide-in-from-bottom-5 fade-in duration-300">
-          <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-sm font-extrabold tracking-tight">{toast.message}</p>
-          </div>
-          <button 
-            onClick={() => setToast(null)}
-            className="text-slate-400 hover:text-white transition-colors ml-4 p-1 hover:bg-slate-800 rounded-lg"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
     </div>
   );
 };
