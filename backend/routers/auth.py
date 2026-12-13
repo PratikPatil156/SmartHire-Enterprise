@@ -1,6 +1,10 @@
 import os
 import io
 import re
+import hmac
+import hashlib
+import secrets
+from datetime import datetime, timedelta
 import bcrypt
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -9,8 +13,59 @@ from pypdf import PdfReader
 from database import get_db, log_activity
 from auth_utils import create_access_token
 from parser_utils import calculate_ats_score
+from email_utils import send_otp_email, is_email_delivery_configured
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+
+def _hash_otp(email: str, purpose: str, otp: str) -> str:
+    secret = (os.getenv("JWT_SECRET") or "smarthire_otp_secret").encode("utf-8")
+    msg = f"{email}:{purpose}:{otp.strip()}".encode("utf-8")
+    return hmac.new(secret, msg, hashlib.sha256).hexdigest()
+
+
+def _issue_otp(cursor, conn, email: str, purpose: str, name: str) -> bool:
+    otp_code = str(secrets.randbelow(900000) + 100000)
+    otp_hash = _hash_otp(email, purpose, otp_code)
+    expires_at = datetime.utcnow() + timedelta(minutes=10)
+    cursor.execute(
+        """
+        INSERT INTO email_otps (email, otp_hash, purpose, expires_at)
+        VALUES (%s, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE otp_hash = VALUES(otp_hash), expires_at = VALUES(expires_at)
+        """,
+        (email, otp_hash, purpose, expires_at),
+    )
+    conn.commit()
+    return send_otp_email(to_email=email, otp_code=otp_code, purpose=purpose, recipient_name=name)
+
+
+def _verify_and_consume_otp(cursor, conn, email: str, purpose: str, otp: str) -> None:
+    cursor.execute(
+        "SELECT otp_hash, expires_at FROM email_otps WHERE email = %s AND purpose = %s",
+        (email, purpose),
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="No active OTP found. Please request a new code.")
+
+    if row["expires_at"] < datetime.utcnow():
+        cursor.execute("DELETE FROM email_otps WHERE email = %s AND purpose = %s", (email, purpose))
+        conn.commit()
+        raise HTTPException(status_code=400, detail="OTP has expired. Please request a new code.")
+
+    expected_hash = _hash_otp(email, purpose, otp)
+    if not hmac.compare_digest(row["otp_hash"], expected_hash):
+        raise HTTPException(status_code=400, detail="Invalid OTP code!")
+
+    cursor.execute("DELETE FROM email_otps WHERE email = %s AND purpose = %s", (email, purpose))
+    conn.commit()
+
+
+class SendSignupOtpSchema(BaseModel):
+    name: str
+    email: EmailStr
+
 
 class RegisterSchema(BaseModel):
     name: str
@@ -18,10 +73,42 @@ class RegisterSchema(BaseModel):
     password: str
     role: str
     company: Optional[str] = None
+    otp: Optional[str] = None
+
 
 class LoginSchema(BaseModel):
     email: EmailStr
     password: str
+
+
+class ForgotPasswordSchema(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordSchema(BaseModel):
+    email: EmailStr
+    otp: str
+    new_password: str
+
+
+# SEND SIGNUP OTP API
+@router.post("/send-signup-otp")
+def send_signup_otp(payload: SendSignupOtpSchema, db=Depends(get_db)):
+    conn, cursor = db
+    clean_email = payload.email.strip().lower()
+    cursor.execute("SELECT id FROM users WHERE email = %s", (clean_email,))
+    if cursor.fetchone():
+        raise HTTPException(status_code=400, detail="Email already registered!")
+
+    sent = _issue_otp(cursor, conn, clean_email, "signup", payload.name.strip())
+    if not sent:
+        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again.")
+
+    return {
+        "message": "6-digit verification OTP sent to your email.",
+        "email_configured": is_email_delivery_configured(),
+    }
+
 
 # REGISTER API
 @router.post("/register")
@@ -31,7 +118,12 @@ def register(user: RegisterSchema, db=Depends(get_db)):
     cursor.execute("SELECT id FROM users WHERE email = %s", (clean_email,))
     if cursor.fetchone():
         raise HTTPException(status_code=400, detail="Email already registered!")
-    
+
+    if user.otp:
+        _verify_and_consume_otp(cursor, conn, clean_email, "signup", user.otp)
+    elif is_email_delivery_configured():
+        raise HTTPException(status_code=400, detail="Email OTP verification is required.")
+
     hashed_password = bcrypt.hashpw(user.password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     
     query = "INSERT INTO users (name, email, password, role, company) VALUES (%s, %s, %s, %s, %s)"
@@ -39,6 +131,48 @@ def register(user: RegisterSchema, db=Depends(get_db)):
     conn.commit()
     log_activity(db, user.name, "Registered", user.name, user.role.capitalize(), f"{user.role.capitalize()} account created successfully.", "auth")
     return {"message": "Registration Successful!"}
+
+
+# FORGOT PASSWORD - SEND OTP API
+@router.post("/forgot-password")
+def forgot_password(payload: ForgotPasswordSchema, db=Depends(get_db)):
+    conn, cursor = db
+    clean_email = payload.email.strip().lower()
+    cursor.execute("SELECT id, name FROM users WHERE email = %s", (clean_email,))
+    user = cursor.fetchone()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with this email address.")
+
+    sent = _issue_otp(cursor, conn, clean_email, "reset", user["name"])
+    if not sent:
+        raise HTTPException(status_code=500, detail="Failed to send reset OTP. Please try again.")
+
+    return {
+        "message": "6-digit password reset OTP sent to your email.",
+        "email_configured": is_email_delivery_configured(),
+    }
+
+
+# RESET PASSWORD WITH OTP API
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordSchema, db=Depends(get_db)):
+    conn, cursor = db
+    clean_email = payload.email.strip().lower()
+    if len(payload.new_password or "") < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters long.")
+
+    cursor.execute("SELECT id, name, role FROM users WHERE email = %s", (clean_email,))
+    user = cursor.fetchone()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with this email address.")
+
+    _verify_and_consume_otp(cursor, conn, clean_email, "reset", payload.otp)
+
+    hashed_password = bcrypt.hashpw(payload.new_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    cursor.execute("UPDATE users SET password = %s WHERE email = %s", (hashed_password, clean_email))
+    conn.commit()
+    log_activity(db, user["name"], "Reset Password", user["name"], user["role"].capitalize(), "Password reset via email OTP.", "auth")
+    return {"message": "Password reset successful! You can now log in."}
 
 # LOGIN API
 @router.post("/login")

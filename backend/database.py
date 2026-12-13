@@ -1,20 +1,48 @@
 import mysql.connector
 import os
+import certifi
 from dotenv import load_dotenv
 
 env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 load_dotenv(dotenv_path=env_path)
 
-def init_db():
-    conn = mysql.connector.connect(
-        host=os.getenv("DB_HOST"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD")
-    )
-    cursor = conn.cursor()
+
+def get_db_connection(include_db: bool = True):
+    """Creates a MySQL or TiDB Cloud connection with automatic TLS/SSL support."""
+    host = os.getenv("DB_HOST")
+    port = int(os.getenv("DB_PORT") or 3306)
+    user = os.getenv("DB_USER")
+    password = os.getenv("DB_PASSWORD")
     db_name = os.getenv("DB_NAME")
-    cursor.execute(f"CREATE DATABASE IF NOT EXISTS {db_name}")
-    cursor.execute(f"USE {db_name}")
+
+    config = {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+    }
+    if include_db and db_name:
+        config["database"] = db_name
+
+    use_ssl = (
+        os.getenv("DB_SSL", "").lower() in ("1", "true", "yes")
+        or port == 4000
+        or (host and "tidbcloud.com" in host.lower())
+    )
+    if use_ssl:
+        config["ssl_disabled"] = False
+        config["ssl_ca"] = os.getenv("DB_SSL_CA") or certifi.where()
+        config["ssl_verify_cert"] = True
+
+    return mysql.connector.connect(**config)
+
+
+def init_db():
+    conn = get_db_connection(include_db=False)
+    cursor = conn.cursor()
+    db_name = os.getenv("DB_NAME") or "smarthire_db"
+    cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}`")
+    cursor.execute(f"USE `{db_name}`")
     
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -146,6 +174,19 @@ def init_db():
             FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
         )
     """)
+
+    # 10. Create email_otps Table for Signup Verification & Forgot Password
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS email_otps (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            email VARCHAR(100) NOT NULL,
+            otp_hash VARCHAR(255) NOT NULL,
+            purpose ENUM('signup', 'reset') NOT NULL,
+            expires_at DATETIME NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY unique_email_purpose (email, purpose)
+        )
+    """)
     
     conn.commit()
 
@@ -243,12 +284,7 @@ def log_activity(db, user_name: str, action: str, target: str, role: str, detail
 
 
 def get_db():
-    conn = mysql.connector.connect(
-        host=os.getenv("DB_HOST"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        database=os.getenv("DB_NAME")
-    )
+    conn = get_db_connection(include_db=True)
     cursor = conn.cursor(dictionary=True)
     try:
         yield conn, cursor

@@ -6,17 +6,13 @@ from dotenv import load_dotenv
 # Ensure we can import parser_utils from current directory
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from parser_utils import calculate_ats_score
+from database import get_db_connection
 
 load_dotenv()
 
 def recalculate():
     print("Connecting to database...")
-    conn = mysql.connector.connect(
-        host=os.getenv("DB_HOST"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        database=os.getenv("DB_NAME")
-    )
+    conn = get_db_connection(include_db=True)
     cursor = conn.cursor(dictionary=True)
     
     # Fetch all jobs to use for matching

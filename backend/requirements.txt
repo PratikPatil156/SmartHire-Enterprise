@@ -3,6 +3,8 @@ uvicorn
 PyJWT
 python-dotenv
 mysql-connector-python
+certifi
+requests
 bcrypt
 pydantic[email]
 pypdf

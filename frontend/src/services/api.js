@@ -1,7 +1,8 @@
 import axios from 'axios';
 
-// Hamare Python FastAPI backend ka URL (Local fallback ya Live Vercel Environment Variable)
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+// Normalize Python FastAPI backend URL (works whether VITE_API_URL ends with /api or not)
+const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
+const API_URL = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
 const api = axios.create({
   baseURL: API_URL,
@@ -25,8 +26,17 @@ api.interceptors.request.use(
   }
 );
 
-// AUTH SERVICES (Login, Register aur Resume Upload ke calls yahan se jayenge)
+// AUTH SERVICES (Login, Register, OTP, Password Reset & Resume Upload)
 export const authService = {
+  sendSignupOtp: async (payload) => {
+    try {
+      const response = await api.post('/auth/send-signup-otp', payload);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data?.detail || "Failed to send verification OTP.";
+    }
+  },
+
   register: async (userData) => {
     try {
       const response = await api.post('/auth/register', userData);
@@ -42,6 +52,24 @@ export const authService = {
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Login failed. Invalid Credentials!";
+    }
+  },
+
+  forgotPassword: async (email) => {
+    try {
+      const response = await api.post('/auth/forgot-password', { email });
+      return response.data;
+    } catch (error) {
+      throw error.response?.data?.detail || "Failed to send password reset OTP.";
+    }
+  },
+
+  resetPassword: async (payload) => {
+    try {
+      const response = await api.post('/auth/reset-password', payload);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data?.detail || "Failed to reset password.";
     }
   },
 
@@ -136,7 +164,7 @@ export const appsService = {
   downloadResume: async (candidateId, fileName = 'resume.pdf') => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://127.0.0.1:8000/api/resume/download/${candidateId}`, {
+      const response = await fetch(`${API_URL}/resume/download/${candidateId}`, {
         headers: {
           Authorization: `Bearer ${token}`
         }
