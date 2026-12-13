@@ -49,18 +49,24 @@ const JobOpening = () => {
   const fetchJobsAndApps = async () => {
     try {
       setLoading(true);
-      const [jobsData, appsData] = await Promise.all([
+      const [jobsResult, appsResult] = await Promise.allSettled([
         jobsService.getAll(),
         appsService.getAll()
       ]);
-      
-      setJobs(jobsData);
-      
+
+      if (jobsResult.status === 'fulfilled') {
+        setJobs(jobsResult.value);
+      } else {
+        throw jobsResult.reason;
+      }
+
       // Calculate real applicants counts per job dynamically
       const counts = {};
-      appsData.forEach(app => {
-        counts[app.job_id] = (counts[app.job_id] || 0) + 1;
-      });
+      if (appsResult.status === 'fulfilled' && Array.isArray(appsResult.value)) {
+        appsResult.value.forEach(app => {
+          counts[app.job_id] = (counts[app.job_id] || 0) + 1;
+        });
+      }
       setAppCounts(counts);
     } catch (error) {
       console.error("Error loading jobs data:", error);

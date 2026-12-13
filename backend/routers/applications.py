@@ -53,14 +53,12 @@ def get_applications(current_user=Depends(get_current_user), db=Depends(get_db))
                 u.name AS candidate_name, u.email AS candidate_email,
                 j.title AS job_title, j.company AS job_company, j.requirements AS job_requirements,
                 r.extracted_text, r.file_name,
-                GROUP_CONCAT(at.tag_name) AS assigned_tags
+                (SELECT GROUP_CONCAT(at.tag_name) FROM application_tags at WHERE at.application_id = a.id) AS assigned_tags
             FROM applications a
             JOIN users u ON a.candidate_id = u.id
             JOIN jobs j ON a.job_id = j.id
             LEFT JOIN resumes r ON a.candidate_id = r.candidate_id
-            LEFT JOIN application_tags at ON a.id = at.application_id
             WHERE j.hr_id = %s
-            GROUP BY a.id
             ORDER BY a.applied_at DESC
         """
         cursor.execute(query, (current_user["user_id"],))
