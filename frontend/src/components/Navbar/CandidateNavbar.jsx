@@ -129,32 +129,34 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
   });
 
   return (
-    <nav className="h-16 bg-white border-b border-gray-200 px-6 flex items-center justify-between sticky top-0 z-50">
+    <nav className="h-16 bg-white border-b border-gray-200 px-3 sm:px-6 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-40">
       {/* Left section: Menu Icon & Search Bar */}
-      <div className="flex items-center gap-6 flex-1">
+      <div className="flex items-center gap-2.5 sm:gap-6 flex-1 min-w-0">
         <button 
+          type="button"
           onClick={onToggleSidebar}
-          className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+          aria-label="Toggle sidebar"
+          className="p-2 -ml-1 text-gray-500 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer flex-shrink-0"
         >
           <Menu size={20} />
         </button>
         
         {/* Search Bar */}
-        <div className="relative w-full max-w-md">
-          <MagnifyingGlassIcon className="w-5 h-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative flex-1 min-w-0 max-w-md">
+          <MagnifyingGlassIcon className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input 
             type="text" 
             placeholder="Search jobs..." 
-            className="w-full pl-10 pr-4 py-2 bg-gray-100 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500/10 outline-none"
+            className="w-full pl-9 sm:pl-10 pr-3 sm:pr-4 py-2 bg-gray-100 border-none rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-blue-500/10 outline-none truncate"
           />
         </div>
       </div>
 
       {/* Profile & Notification Actions */}
-      <div className="flex items-center gap-4 relative">
+      <div className="flex items-center gap-2 sm:gap-4 relative flex-shrink-0">
         {/* Notifications */}
         <div 
-          className="relative cursor-pointer p-2 hover:bg-slate-50 rounded-full" 
+          className="relative cursor-pointer p-2 hover:bg-slate-50 rounded-full flex-shrink-0" 
           onClick={() => {
             setShowNotifications(!showNotifications);
             setShowProfileDropdown(false);
@@ -163,7 +165,7 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
             }
           }}
         >
-          <BellIcon className="w-6 h-6 text-gray-500 hover:text-indigo-600 transition-colors" />
+          <BellIcon className="w-5 h-5 sm:w-6 sm:h-6 text-gray-500 hover:text-indigo-600 transition-colors" />
           {badgeCount > 0 && (
             <span className="absolute top-1 right-1 bg-rose-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold border-2 border-white">{badgeCount}</span>
           )}
@@ -174,7 +176,7 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
           <div 
             onMouseEnter={handleMouseEnterNotifications}
             onMouseLeave={handleMouseLeaveNotifications}
-            className="absolute top-12 right-24 bg-white border border-slate-100 rounded-2xl shadow-xl w-80 py-3 z-50 animate-fadeIn"
+            className="fixed sm:absolute top-16 sm:top-12 inset-x-3 sm:inset-x-auto sm:right-24 bg-white border border-slate-100 rounded-2xl shadow-xl sm:w-80 py-3 z-50 animate-fadeIn"
           >
             <div className="flex justify-between items-center px-4 pb-2 border-b border-slate-50 mb-2">
               <span className="font-bold text-[12px] text-slate-800">Notifications</span>
@@ -231,7 +233,7 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
 
         {/* Profile Card & Dropdown */}
         <div 
-          className="flex items-center gap-3 pl-6 border-l border-gray-100 cursor-pointer hover:bg-slate-50 p-1 rounded-lg transition-all"
+          className="flex items-center gap-1.5 sm:gap-3 pl-2.5 sm:pl-5 border-l border-gray-100 cursor-pointer hover:bg-slate-50 p-1 rounded-lg transition-all flex-shrink-0"
           onClick={() => {
             setShowProfileDropdown(!showProfileDropdown);
             setShowNotifications(false);

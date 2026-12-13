@@ -208,17 +208,20 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
   const activeActivities = activitiesList.filter(act => !readActivityIds.includes(act.id));
 
   return (
-    <header className="bg-white border-b border-gray-100 px-6 py-3 flex items-center justify-between sticky top-0 z-40 w-full shadow-sm">
-      <div className="flex items-center gap-8 flex-1">
-        <Menu 
-          className="text-slate-400 cursor-pointer hover:text-slate-600 transition-colors" 
-          size={20} 
+    <header className="bg-white border-b border-gray-100 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-40 w-full shadow-sm">
+      <div className="flex items-center gap-2.5 sm:gap-6 flex-1 min-w-0">
+        <button
+          type="button"
           onClick={onToggleSidebar}
-        />
-        <div className="relative w-full max-w-md">
+          aria-label="Toggle sidebar"
+          className="p-2 -ml-1 text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-xl transition-colors flex-shrink-0 cursor-pointer"
+        >
+          <Menu size={20} />
+        </button>
+        <div className="relative flex-1 min-w-0 max-w-md">
           <Search 
             className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer hover:text-blue-600 transition-colors" 
-            size={18} 
+            size={16} 
             onClick={() => {
               if (searchQuery.trim()) {
                 navigate('/candidates', { state: { searchQuery } });
@@ -228,7 +231,7 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
           />
           <input 
             type="text" 
-            placeholder="Search candidates, skills..." 
+            placeholder="Search candidates..." 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -237,22 +240,22 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
                 setSearchQuery("");
               }
             }}
-            className="w-full bg-[#f8fafc] border border-gray-200 rounded-xl py-2 pl-10 pr-4 text-[13px] outline-none focus:ring-2 focus:ring-blue-100 transition-all text-slate-700 font-medium"
+            className="w-full bg-[#f8fafc] border border-gray-200 rounded-xl py-2 pl-9 pr-3 text-xs sm:text-[13px] outline-none focus:ring-2 focus:ring-blue-100 transition-all text-slate-700 font-medium truncate"
           />
         </div>
       </div>
       
-      <div className="flex items-center gap-6 relative">
+      <div className="flex items-center gap-2 sm:gap-5 relative flex-shrink-0">
         
         {/* Notifications */}
         <div 
-          className="relative cursor-pointer p-2 hover:bg-slate-50 rounded-full" 
+          className="relative cursor-pointer p-2 hover:bg-slate-50 rounded-full flex-shrink-0" 
           onClick={() => {
             setShowNotifications(!showNotifications);
             setShowProfileDropdown(false);
           }}
         >
-          <Bell className="text-slate-500 hover:text-blue-600 transition-colors" size={22} />
+          <Bell className="text-slate-500 hover:text-blue-600 transition-colors" size={20} />
           {badgeCount > 0 && (
             <span className="absolute top-1 right-1 bg-rose-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold border-2 border-white">{badgeCount}</span>
           )}
@@ -262,7 +265,7 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
           <div 
             onMouseEnter={handleMouseEnterNotifications}
             onMouseLeave={handleMouseLeaveNotifications}
-            className="absolute top-12 right-24 bg-white border border-slate-100 rounded-2xl shadow-xl w-80 py-3 z-50 animate-fadeIn"
+            className="fixed sm:absolute top-16 sm:top-12 inset-x-3 sm:inset-x-auto sm:right-24 bg-white border border-slate-100 rounded-2xl shadow-xl sm:w-80 py-3 z-50 animate-fadeIn"
           >
             <div className="flex justify-between items-center px-4 pb-2 border-b border-slate-50 mb-2">
               <span className="font-bold text-[12px] text-slate-800">Notifications</span>
@@ -297,7 +300,7 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
 
         {/* Profile Dropdown */}
         <div 
-          className="flex items-center gap-3 pl-6 border-l border-gray-100 cursor-pointer hover:bg-slate-50 p-1 rounded-lg transition-all"
+          className="flex items-center gap-1.5 sm:gap-3 pl-2.5 sm:pl-5 border-l border-gray-100 cursor-pointer hover:bg-slate-50 p-1 rounded-lg transition-all flex-shrink-0"
           onClick={() => {
             setShowProfileDropdown(!showProfileDropdown);
             setShowNotifications(false);
