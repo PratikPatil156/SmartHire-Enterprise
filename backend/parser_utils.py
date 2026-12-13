@@ -1,4 +1,17 @@
 import re
+import time
+import threading
+from functools import lru_cache
+
+_SKILLS_CACHE_LOCK = threading.Lock()
+_SKILLS_CACHE = {"skills": None, "expires_at": 0.0}
+_SKILLS_CACHE_TTL_SECONDS = 60.0
+
+
+@lru_cache(maxsize=512)
+def _compile_boundary_regex(term_lower: str):
+    """Compiles and caches word-boundary regexes for technical skill names (including .js, #, ++)."""
+    return re.compile(rf"(?:^|[^a-zA-Z0-9]){re.escape(term_lower)}(?:[^a-zA-Z0-9]|$)")
 
 # Extensive catalog of industry-standard tools and technologies
 KNOWN_SKILLS = [
@@ -108,7 +121,12 @@ def parse_sections(text: str) -> dict:
     return sections
 
 def get_all_skills(cursor=None) -> list:
-    """Fetches all skills from skills_catalog if cursor is provided, else falls back to KNOWN_SKILLS."""
+    """Fetches all skills from skills_catalog with a short TTL cache, falling back to KNOWN_SKILLS."""
+    now = time.monotonic()
+    with _SKILLS_CACHE_LOCK:
+        if _SKILLS_CACHE["skills"] is not None and now < _SKILLS_CACHE["expires_at"]:
+            return _SKILLS_CACHE["skills"]
+
     if cursor:
         try:
             cursor.execute("SELECT name FROM skills_catalog ORDER BY CHAR_LENGTH(name) DESC, name ASC")
@@ -121,21 +139,26 @@ def get_all_skills(cursor=None) -> list:
                     elif isinstance(row, (tuple, list)):
                         skills.append(row[0])
                 if skills:
+                    with _SKILLS_CACHE_LOCK:
+                        _SKILLS_CACHE["skills"] = skills
+                        _SKILLS_CACHE["expires_at"] = time.monotonic() + _SKILLS_CACHE_TTL_SECONDS
                     return skills
         except Exception as e:
             print(f"Error fetching skills from skills_catalog: {e}")
     return KNOWN_SKILLS
 
 def register_skills_in_catalog(db, skills_str: str):
-    """Parses a comma-separated string of skills and registers any new ones in the database."""
+    """Parses a comma-separated string of skills and batch-registers any new ones in the database."""
     if not skills_str or not db:
         return
     try:
         conn, cursor = db
         skills = [s.strip() for s in skills_str.split(',') if s.strip()]
-        for skill in skills:
-            cursor.execute("INSERT IGNORE INTO skills_catalog (name) VALUES (%s)", (skill,))
-        conn.commit()
+        if skills:
+            cursor.executemany("INSERT IGNORE INTO skills_catalog (name) VALUES (%s)", [(s,) for s in skills])
+            conn.commit()
+            with _SKILLS_CACHE_LOCK:
+                _SKILLS_CACHE["expires_at"] = 0.0
     except Exception as e:
         print(f"Error registering skills in catalog: {e}")
 
@@ -148,9 +171,7 @@ def extract_skills(text: str, cursor=None) -> list:
     skills_to_check = get_all_skills(cursor)
     matched = []
     for skill in skills_to_check:
-        # Custom word boundaries to handle symbols like .js, #, ++, etc.
-        pattern = rf"(?:^|[^a-zA-Z0-9]){re.escape(skill.lower())}(?:[^a-zA-Z0-9]|$)"
-        if re.search(pattern, normalized):
+        if _compile_boundary_regex(skill.lower()).search(normalized):
             matched.append(skill)
             
     return matched
@@ -182,8 +203,7 @@ def calculate_ats_score(text: str, req_skills: list) -> int:
     if req_skills:
         req_lower = [r.strip().lower() for r in req_skills]
         for req in req_lower:
-            pattern = rf"(?:^|[^a-zA-Z0-9]){re.escape(req)}(?:[^a-zA-Z0-9]|$)"
-            if re.search(pattern, normalized):
+            if _compile_boundary_regex(req).search(normalized):
                 matched_reqs += 1
         skills_score = int((matched_reqs / len(req_lower)) * 25)
     else:
@@ -291,10 +311,8 @@ def generate_analysis_report(text: str, req_skills: list) -> dict:
     # 1. Missing keywords check
     missing = []
     if req_skills:
-        req_lower = [r.strip().lower() for r in req_skills]
         for req in req_skills:
-            pattern = rf"(?:^|[^a-zA-Z0-9]){re.escape(req.lower())}(?:[^a-zA-Z0-9]|$)"
-            if not re.search(pattern, normalized):
+            if not _compile_boundary_regex(req.strip().lower()).search(normalized):
                 missing.append(req)
                 
     # 2. Dynamic Career-level & Content-based Suggestions

@@ -6,42 +6,9 @@ from parser_utils import calculate_ats_score
 
 router = APIRouter(prefix="/api/hr", tags=["HR Dashboard & Analytics"])
 
-def calculate_growth(cursor, table_name, date_column, hr_id, extra_where="", joins=""):
-    cursor.execute("SELECT created_at FROM users WHERE id = %s", (hr_id,))
-    user_row = cursor.fetchone()
-    if not user_row or not user_row["created_at"]:
-        return "+0%"
-        
-    created_at = user_row["created_at"]
-    from datetime import datetime, timedelta
-    if datetime.now() - created_at < timedelta(days=30):
-        return "+0%"
-        
-    query_this = f"""
-        SELECT COUNT(*) AS count 
-        FROM {table_name} 
-        {joins}
-        WHERE {date_column} >= NOW() - INTERVAL 30 DAY {extra_where}
-    """
-    query_last = f"""
-        SELECT COUNT(*) AS count 
-        FROM {table_name} 
-        {joins}
-        WHERE {date_column} >= NOW() - INTERVAL 60 DAY AND {date_column} < NOW() - INTERVAL 30 DAY {extra_where}
-    """
-    
-    cursor.execute(query_this, (hr_id,))
-    this_month = cursor.fetchone()["count"]
-    
-    cursor.execute(query_last, (hr_id,))
-    last_month = cursor.fetchone()["count"]
-    
+def _format_growth(this_month, last_month):
     if last_month == 0:
-        if this_month == 0:
-            return "+0%"
-        else:
-            return f"+{this_month * 100}%"
-            
+        return "+0%" if this_month == 0 else f"+{this_month * 100}%"
     pct = int(((this_month - last_month) / last_month) * 100)
     return f"+{pct}%" if pct >= 0 else f"{pct}%"
 
@@ -54,51 +21,26 @@ def get_hr_dashboard(current_user=Depends(get_current_user), db=Depends(get_db))
     conn, cursor = db
     hr_id = current_user.get("user_id")
     
-    # A. Total Candidates count applied to THIS HR's jobs (counts total applications)
+    # A-G. All KPI counts combined into 1 round-trip
     cursor.execute("""
-        SELECT COUNT(a.id) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
+        SELECT
+            COUNT(a.id) AS total_candidates,
+            COUNT(r.id) AS screened_resumes,
+            SUM(CASE WHEN a.status = 'Shortlisted' THEN 1 ELSE 0 END) AS shortlisted,
+            SUM(CASE WHEN a.status = 'Hired' THEN 1 ELSE 0 END) AS hired,
+            SUM(CASE WHEN a.status = 'Applied' THEN 1 ELSE 0 END) AS pending_reviews
+        FROM applications a
+        JOIN jobs j ON a.job_id = j.id
+        LEFT JOIN resumes r ON a.candidate_id = r.candidate_id
         WHERE j.hr_id = %s
     """, (hr_id,))
-    total_candidates = cursor.fetchone()["total"]
-
-    # B. Screened Resumes count applied to THIS HR's jobs (counts total applications with resumes)
-    cursor.execute("""
-        SELECT COUNT(a.id) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
-        JOIN resumes r ON a.candidate_id = r.candidate_id
-        WHERE j.hr_id = %s
-    """, (hr_id,))
-    screened_resumes = cursor.fetchone()["total"]
-
-    # C. Shortlisted count for THIS HR's jobs
-    cursor.execute("""
-        SELECT COUNT(*) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
-        WHERE j.hr_id = %s AND a.status = 'Shortlisted'
-    """, (hr_id,))
-    shortlisted = cursor.fetchone()["total"]
-
-    # D. Interviews Scheduled count for THIS HR's jobs
-    cursor.execute("""
-        SELECT COUNT(*) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
-        WHERE j.hr_id = %s AND a.status = 'Shortlisted'
-    """, (hr_id,))
-    interviews_scheduled = cursor.fetchone()["total"]
-
-    # F. Hired count for THIS HR's jobs
-    cursor.execute("""
-        SELECT COUNT(*) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
-        WHERE j.hr_id = %s AND a.status = 'Hired'
-    """, (hr_id,))
-    hired = cursor.fetchone()["total"]
+    kpi_row = cursor.fetchone() or {}
+    total_candidates = int(kpi_row.get("total_candidates") or 0)
+    screened_resumes = int(kpi_row.get("screened_resumes") or 0)
+    shortlisted = int(kpi_row.get("shortlisted") or 0)
+    interviews_scheduled = shortlisted
+    hired = int(kpi_row.get("hired") or 0)
+    pending_reviews = int(kpi_row.get("pending_reviews") or 0)
 
     # E. Recent Applications
     cursor.execute("""
@@ -231,48 +173,42 @@ def get_hr_dashboard(current_user=Depends(get_current_user), db=Depends(get_db))
     if not activities:
         activities = []
 
-    # H. Graph Data (Last 9 Days - 100% Real-Time Analytics)
+    # H. Graph Data (Last 9 Days - single GROUP BY query)
     import datetime
     today = datetime.date.today()
+    start_day = today - datetime.timedelta(days=8)
+    cursor.execute("""
+        SELECT
+            DATE(a.applied_at) AS day_date,
+            COUNT(r.id) AS uploaded_count,
+            SUM(CASE WHEN a.status = 'Shortlisted' THEN 1 ELSE 0 END) AS shortlisted_count
+        FROM applications a
+        JOIN jobs j ON a.job_id = j.id
+        LEFT JOIN resumes r ON a.candidate_id = r.candidate_id
+        WHERE j.hr_id = %s AND a.applied_at >= %s
+        GROUP BY DATE(a.applied_at)
+    """, (hr_id, start_day.strftime("%Y-%m-%d")))
+
+    daily_map = {}
+    for row in cursor.fetchall():
+        d_val = row["day_date"]
+        d_key = d_val.strftime("%Y-%m-%d") if hasattr(d_val, "strftime") else str(d_val)
+        daily_map[d_key] = (
+            int(row.get("uploaded_count") or 0),
+            int(row.get("shortlisted_count") or 0),
+        )
+
     graph_data = []
-    
     for i in range(8, -1, -1):
         day = today - datetime.timedelta(days=i)
         day_str = day.strftime("%d %b")
         day_db = day.strftime("%Y-%m-%d")
-        
-        # Query 100% actual real-time counts from MySQL for THIS HR's jobs
-        cursor.execute("""
-            SELECT COUNT(a.id) AS count 
-            FROM applications a 
-            JOIN jobs j ON a.job_id = j.id 
-            JOIN resumes r ON a.candidate_id = r.candidate_id
-            WHERE DATE(a.applied_at) = %s AND j.hr_id = %s
-        """, (day_db, hr_id))
-        day_uploaded = cursor.fetchone()["count"]
-        
-        cursor.execute("""
-            SELECT COUNT(*) AS count 
-            FROM applications a 
-            JOIN jobs j ON a.job_id = j.id 
-            WHERE DATE(a.applied_at) = %s AND a.status = 'Shortlisted' AND j.hr_id = %s
-        """, (day_db, hr_id))
-        day_shortlisted = cursor.fetchone()["count"]
-        
+        day_uploaded, day_shortlisted = daily_map.get(day_db, (0, 0))
         graph_data.append({
             "name": day_str,
             "uploaded": day_uploaded,
             "shortlisted": day_shortlisted
         })
-
-    # G. Pending Reviews count for THIS HR's jobs (status = 'Applied')
-    cursor.execute("""
-        SELECT COUNT(*) AS total 
-        FROM applications a 
-        JOIN jobs j ON a.job_id = j.id 
-        WHERE j.hr_id = %s AND a.status = 'Applied'
-    """, (hr_id,))
-    pending_reviews = cursor.fetchone()["total"]
 
     # H. Calculate dynamic Database SaaS Quota (Enterprise Plan limit: 10,000 Candidates)
     limit = 10000
@@ -288,6 +224,53 @@ def get_hr_dashboard(current_user=Depends(get_current_user), db=Depends(get_db))
     else:
         ai_eff = 98
 
+    # Dynamic growth percentages (checked once for account age >= 30 days)
+    growth_stats = {
+        "total_candidates_growth": "+0%",
+        "screened_resumes_growth": "+0%",
+        "shortlisted_growth": "+0%",
+        "interviews_scheduled_growth": "+0%",
+        "hired_growth": "+0%",
+    }
+    cursor.execute("SELECT created_at FROM users WHERE id = %s", (hr_id,))
+    user_row = cursor.fetchone()
+    if user_row and user_row.get("created_at"):
+        if datetime.datetime.now() - user_row["created_at"] >= datetime.timedelta(days=30):
+            cursor.execute("""
+                SELECT
+                    SUM(CASE WHEN a.applied_at >= NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS total_this,
+                    SUM(CASE WHEN a.applied_at < NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS total_last,
+                    SUM(CASE WHEN a.status = 'Shortlisted' AND a.applied_at >= NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS short_this,
+                    SUM(CASE WHEN a.status = 'Shortlisted' AND a.applied_at < NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS short_last,
+                    SUM(CASE WHEN a.status = 'Interviewing' AND a.applied_at >= NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS int_this,
+                    SUM(CASE WHEN a.status = 'Interviewing' AND a.applied_at < NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS int_last,
+                    SUM(CASE WHEN a.status = 'Hired' AND a.applied_at >= NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS hired_this,
+                    SUM(CASE WHEN a.status = 'Hired' AND a.applied_at < NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS hired_last
+                FROM applications a
+                JOIN jobs j ON a.job_id = j.id
+                WHERE j.hr_id = %s AND a.applied_at >= NOW() - INTERVAL 60 DAY
+            """, (hr_id,))
+            app_g = cursor.fetchone() or {}
+
+            cursor.execute("""
+                SELECT
+                    SUM(CASE WHEN r.uploaded_at >= NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS scr_this,
+                    SUM(CASE WHEN r.uploaded_at < NOW() - INTERVAL 30 DAY THEN 1 ELSE 0 END) AS scr_last
+                FROM resumes r
+                JOIN applications a ON r.candidate_id = a.candidate_id
+                JOIN jobs j ON a.job_id = j.id
+                WHERE j.hr_id = %s AND r.uploaded_at >= NOW() - INTERVAL 60 DAY
+            """, (hr_id,))
+            res_g = cursor.fetchone() or {}
+
+            growth_stats = {
+                "total_candidates_growth": _format_growth(int(app_g.get("total_this") or 0), int(app_g.get("total_last") or 0)),
+                "screened_resumes_growth": _format_growth(int(res_g.get("scr_this") or 0), int(res_g.get("scr_last") or 0)),
+                "shortlisted_growth": _format_growth(int(app_g.get("short_this") or 0), int(app_g.get("short_last") or 0)),
+                "interviews_scheduled_growth": _format_growth(int(app_g.get("int_this") or 0), int(app_g.get("int_last") or 0)),
+                "hired_growth": _format_growth(int(app_g.get("hired_this") or 0), int(app_g.get("hired_last") or 0)),
+            }
+
     return {
         "stats": {
             "total_candidates": f"{total_candidates:,}",
@@ -300,12 +283,7 @@ def get_hr_dashboard(current_user=Depends(get_current_user), db=Depends(get_db))
             "candidates_used": total_candidates,
             "candidates_limit": limit,
             "ai_efficiency": ai_eff,
-            # Dynamic growth percentages
-            "total_candidates_growth": calculate_growth(cursor, "applications a", "a.applied_at", hr_id, "AND j.hr_id = %s", "JOIN jobs j ON a.job_id = j.id"),
-            "screened_resumes_growth": calculate_growth(cursor, "resumes r", "r.uploaded_at", hr_id, "AND j.hr_id = %s", "JOIN applications a ON r.candidate_id = a.candidate_id JOIN jobs j ON a.job_id = j.id"),
-            "shortlisted_growth": calculate_growth(cursor, "applications a", "a.applied_at", hr_id, "AND j.hr_id = %s AND a.status = 'Shortlisted'", "JOIN jobs j ON a.job_id = j.id"),
-            "interviews_scheduled_growth": calculate_growth(cursor, "applications a", "a.applied_at", hr_id, "AND j.hr_id = %s AND a.status = 'Interviewing'", "JOIN jobs j ON a.job_id = j.id"),
-            "hired_growth": calculate_growth(cursor, "applications a", "a.applied_at", hr_id, "AND j.hr_id = %s AND a.status = 'Hired'", "JOIN jobs j ON a.job_id = j.id")
+            **growth_stats
         },
         "recent_candidates": recent_candidates,
         "pie_data": pie_data,

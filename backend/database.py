@@ -1,14 +1,19 @@
 import mysql.connector
+from mysql.connector import pooling
 import os
+import threading
 import certifi
 from dotenv import load_dotenv
 
 env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 load_dotenv(dotenv_path=env_path)
 
+_db_pool = None
+_pool_lock = threading.Lock()
 
-def get_db_connection(include_db: bool = True):
-    """Creates a MySQL or TiDB Cloud connection with automatic TLS/SSL support."""
+
+def _build_db_config(include_db: bool = True) -> dict:
+    """Builds MySQL/TiDB Cloud connection configuration with automatic TLS/SSL."""
     host = os.getenv("DB_HOST")
     port = int(os.getenv("DB_PORT") or 3306)
     user = os.getenv("DB_USER")
@@ -34,7 +39,27 @@ def get_db_connection(include_db: bool = True):
         config["ssl_ca"] = os.getenv("DB_SSL_CA") or certifi.where()
         config["ssl_verify_cert"] = True
 
-    return mysql.connector.connect(**config)
+    return config
+
+
+def get_db_connection(include_db: bool = True):
+    """Creates a direct MySQL or TiDB Cloud connection."""
+    return mysql.connector.connect(**_build_db_config(include_db=include_db))
+
+
+def _get_pool():
+    """Returns a thread-safe lazily-initialized connection pool to avoid repeated TLS handshakes."""
+    global _db_pool
+    if _db_pool is None:
+        with _pool_lock:
+            if _db_pool is None:
+                _db_pool = pooling.MySQLConnectionPool(
+                    pool_name="smarthire_pool",
+                    pool_size=8,
+                    pool_reset_session=True,
+                    **_build_db_config(include_db=True),
+                )
+    return _db_pool
 
 
 def init_db():
@@ -284,7 +309,17 @@ def log_activity(db, user_name: str, action: str, target: str, role: str, detail
 
 
 def get_db():
-    conn = get_db_connection(include_db=True)
+    conn = None
+    try:
+        conn = _get_pool().get_connection()
+        conn.ping(reconnect=True, attempts=1, delay=0)
+    except Exception:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        conn = get_db_connection(include_db=True)
     cursor = conn.cursor(dictionary=True)
     try:
         yield conn, cursor
