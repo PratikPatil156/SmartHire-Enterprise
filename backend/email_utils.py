@@ -21,17 +21,31 @@ def is_email_delivery_configured() -> bool:
     return False
 
 
-def _dispatch_email(to_email: str, to_name: str, subject: str, html_content: str, fallback_filename: str) -> bool:
+def _dispatch_email_detailed(
+    to_email: str, to_name: str, subject: str, html_content: str, fallback_filename: str
+) -> tuple[bool, str]:
     """
     Dispatches an HTML email using Brevo HTTPS API first (ideal for Render/cloud platforms),
-    with SMTP fallback and local HTML file simulation when no provider is configured.
+    with SMTP fallback and local-only HTML file simulation when running offline.
+    Returns (success, error_detail).
     """
-    brevo_key = os.getenv("BREVO_API_KEY")
-    sender_email = os.getenv("BREVO_SENDER_EMAIL") or os.getenv("SMTP_USER") or "no-reply@smarthire.ai"
-    sender_name = os.getenv("BREVO_SENDER_NAME", "SmartHire")
+    brevo_key = (os.getenv("BREVO_API_KEY") or "").strip()
+    sender_email = (os.getenv("BREVO_SENDER_EMAIL") or os.getenv("SMTP_USER") or "").strip()
+    sender_name = (os.getenv("BREVO_SENDER_NAME") or "SmartHire").strip()
+    is_cloud = os.getenv("RENDER", "").lower() == "true"
 
     # 1. Brevo HTTPS Transactional API
-    if brevo_key and os.getenv("BREVO_SENDER_EMAIL"):
+    if brevo_key:
+        if brevo_key.startswith("xsmtpsib-"):
+            err_msg = "Invalid BREVO_API_KEY: you entered an SMTP key (xsmtpsib-). Use an API v3 key (xkeysib-) from Brevo -> SMTP & API -> API Keys."
+            print(f"[BREVO ERROR] {err_msg}")
+            return False, err_msg
+
+        if not sender_email:
+            err_msg = "Missing BREVO_SENDER_EMAIL environment variable on server."
+            print(f"[BREVO ERROR] {err_msg}")
+            return False, err_msg
+
         try:
             payload = {
                 "sender": {"name": sender_name, "email": sender_email},
@@ -51,10 +65,14 @@ def _dispatch_email(to_email: str, to_name: str, subject: str, html_content: str
             )
             if 200 <= resp.status_code < 300:
                 print(f"[BREVO] Email sent to {to_email} | Subject: {subject}")
-                return True
-            print(f"[BREVO ERROR] Status {resp.status_code}: {resp.text}")
+                return True, ""
+            err_msg = f"Brevo API error ({resp.status_code}): {resp.text}"
+            print(f"[BREVO ERROR] {err_msg}")
+            return False, err_msg
         except Exception as e:
-            print(f"[BREVO ERROR] Failed to send email via Brevo API: {e}")
+            err_msg = f"Brevo connection error: {e}"
+            print(f"[BREVO ERROR] {err_msg}")
+            return False, err_msg
 
     # 2. SMTP Fallback
     smtp_host = os.getenv("SMTP_HOST")
@@ -76,9 +94,17 @@ def _dispatch_email(to_email: str, to_name: str, subject: str, html_content: str
             server.sendmail(smtp_user, to_email, msg.as_string())
             server.quit()
             print(f"[SMTP] Email sent to {to_email} | Subject: {subject}")
-            return True
+            return True, ""
         except Exception as e:
-            print(f"[SMTP ERROR] Failed to send email via SMTP: {e}")
+            err_msg = f"SMTP error: {e}"
+            print(f"[SMTP ERROR] {err_msg}")
+            return False, err_msg
+
+    # Do not silently pretend emails were sent in cloud production
+    if is_cloud:
+        err_msg = "Email service not configured on Render: set BREVO_API_KEY and BREVO_SENDER_EMAIL."
+        print(f"[EMAIL CONFIG ERROR] {err_msg}")
+        return False, err_msg
 
     # 3. Local Development Simulation Fallback
     try:
@@ -89,13 +115,19 @@ def _dispatch_email(to_email: str, to_name: str, subject: str, html_content: str
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
         print(f"[SIMULATED EMAIL] Saved to {file_path} | To: {to_email} | Subject: {subject}")
-        return True
+        return True, ""
     except Exception as e:
-        print(f"[SIMULATION ERROR] Failed to write mock email file: {e}")
-        return False
+        err_msg = f"Local email simulation failed: {e}"
+        print(f"[SIMULATION ERROR] {err_msg}")
+        return False, err_msg
 
 
-def send_otp_email(to_email: str, otp_code: str, purpose: str = "reset", recipient_name: str = "there") -> bool:
+def _dispatch_email(to_email: str, to_name: str, subject: str, html_content: str, fallback_filename: str) -> bool:
+    ok, _ = _dispatch_email_detailed(to_email, to_name, subject, html_content, fallback_filename)
+    return ok
+
+
+def send_otp_email(to_email: str, otp_code: str, purpose: str = "reset", recipient_name: str = "there") -> tuple[bool, str]:
     """Sends a 6-digit verification OTP email for signup or password reset."""
     safe_name = html.escape(recipient_name or "there")
     safe_otp = html.escape(otp_code)
@@ -144,7 +176,7 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str = "reset", recipie
     </body>
     </html>
     """
-    return _dispatch_email(
+    return _dispatch_email_detailed(
         to_email=to_email,
         to_name=recipient_name,
         subject=subject,

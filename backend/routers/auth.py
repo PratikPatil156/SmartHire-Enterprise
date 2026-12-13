@@ -24,7 +24,7 @@ def _hash_otp(email: str, purpose: str, otp: str) -> str:
     return hmac.new(secret, msg, hashlib.sha256).hexdigest()
 
 
-def _issue_otp(cursor, conn, email: str, purpose: str, name: str) -> bool:
+def _issue_otp(cursor, conn, email: str, purpose: str, name: str) -> tuple[bool, str]:
     otp_code = str(secrets.randbelow(900000) + 100000)
     otp_hash = _hash_otp(email, purpose, otp_code)
     expires_at = datetime.utcnow() + timedelta(minutes=10)
@@ -100,9 +100,9 @@ def send_signup_otp(payload: SendSignupOtpSchema, db=Depends(get_db)):
     if cursor.fetchone():
         raise HTTPException(status_code=400, detail="Email already registered!")
 
-    sent = _issue_otp(cursor, conn, clean_email, "signup", payload.name.strip())
+    sent, err_detail = _issue_otp(cursor, conn, clean_email, "signup", payload.name.strip())
     if not sent:
-        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again.")
+        raise HTTPException(status_code=500, detail=err_detail or "Failed to send OTP email. Please try again.")
 
     return {
         "message": "6-digit verification OTP sent to your email.",
@@ -143,9 +143,9 @@ def forgot_password(payload: ForgotPasswordSchema, db=Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="No account found with this email address.")
 
-    sent = _issue_otp(cursor, conn, clean_email, "reset", user["name"])
+    sent, err_detail = _issue_otp(cursor, conn, clean_email, "reset", user["name"])
     if not sent:
-        raise HTTPException(status_code=500, detail="Failed to send reset OTP. Please try again.")
+        raise HTTPException(status_code=500, detail=err_detail or "Failed to send reset OTP. Please try again.")
 
     return {
         "message": "6-digit password reset OTP sent to your email.",
