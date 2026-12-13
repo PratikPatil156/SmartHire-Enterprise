@@ -72,12 +72,12 @@ const ActivityLog = () => {
       const row = [
         item.id,
         item.time,
-        `"${item.user.replace(/"/g, '""')}"`,
-        `"${item.role.replace(/"/g, '""')}"`,
-        `"${item.action.replace(/"/g, '""')}"`,
-        `"${item.target.replace(/"/g, '""')}"`,
-        `"${item.type.replace(/"/g, '""')}"`,
-        `"${item.details.replace(/"/g, '""')}"`
+        `"${(item.user || "").replace(/"/g, '""')}"`,
+        `"${(item.role || "").replace(/"/g, '""')}"`,
+        `"${(item.action || "").replace(/"/g, '""')}"`,
+        `"${(item.target || "").replace(/"/g, '""')}"`,
+        `"${(item.type || "").replace(/"/g, '""')}"`,
+        `"${(item.details || "").replace(/"/g, '""')}"`
       ].join(",");
       csvContent += row + "\n";
     });

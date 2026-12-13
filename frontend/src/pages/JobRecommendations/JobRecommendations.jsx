@@ -28,26 +28,30 @@ const JobRecommendations = () => {
     try {
       setLoading(true);
       
-      // 1. Fetch saved jobs list
-      try {
-        const saved = await savedService.getAll();
-        const savedIds = new Set(saved.map(job => job.id));
-        setSavedJobIds(savedIds);
-      } catch (saveErr) {
-        console.error("Error loading saved jobs:", saveErr);
+      // Run saved jobs, applications, and resume match fetch in parallel
+      const [savedResult, appsResult, scoreResult] = await Promise.allSettled([
+        savedService.getAll(),
+        appsService.getAll(),
+        resumeService.getMyScore()
+      ]);
+
+      if (savedResult.status === 'fulfilled' && Array.isArray(savedResult.value)) {
+        setSavedJobIds(new Set(savedResult.value.map(job => job.id)));
+      } else if (savedResult.status === 'rejected') {
+        console.error("Error loading saved jobs:", savedResult.reason);
       }
 
-      // 2. Fetch applied jobs list
-      try {
-        const apps = await appsService.getAll();
-        const appliedIds = new Set(apps.map(app => app.job_id));
-        setAppliedJobIds(appliedIds);
-      } catch (appErr) {
-        console.error("Error loading candidate applications:", appErr);
+      if (appsResult.status === 'fulfilled' && Array.isArray(appsResult.value)) {
+        setAppliedJobIds(new Set(appsResult.value.map(app => app.job_id)));
+      } else if (appsResult.status === 'rejected') {
+        console.error("Error loading candidate applications:", appsResult.reason);
       }
 
-      // 3. Fetch recommended jobs based on ATS compatibility
-      const data = await resumeService.getMyScore();
+      if (scoreResult.status !== 'fulfilled') {
+        throw scoreResult.reason;
+      }
+
+      const data = scoreResult.value;
       if (data.has_resume) {
         setHasResume(true);
         // Map backend jobs which contain id, title, company, requirements, location, description, match (e.g. "95%")

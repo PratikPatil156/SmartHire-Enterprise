@@ -142,7 +142,7 @@ def get_hr_dashboard(current_user=Depends(get_current_user), db=Depends(get_db))
     app_activities = cursor.fetchall()
     activities = []
     for app in app_activities:
-        status = app["status"]
+        status = app["status"] or "Applied"
         if status == "Applied":
             title = "New application submitted"
             sub = f"{app['candidate']} applied for {app['job']}"

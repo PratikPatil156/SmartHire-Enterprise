@@ -11,6 +11,48 @@ const api = axios.create({
   },
 });
 
+// Lightweight in-flight request deduplication + short TTL response cache
+// Scoped by current JWT suffix so user switches never leak cached data.
+const _responseCache = new Map();
+const _inFlightRequests = new Map();
+
+export const invalidateApiCache = (prefix = '') => {
+  if (!prefix) {
+    _responseCache.clear();
+    return;
+  }
+  for (const key of _responseCache.keys()) {
+    if (key.includes(prefix)) {
+      _responseCache.delete(key);
+    }
+  }
+};
+
+const _cachedGet = (key, fetcher, ttlMs = 8000) => {
+  const tokenScope = (localStorage.getItem('token') || '').slice(-12);
+  const scopedKey = `${tokenScope}:${key}`;
+  const now = Date.now();
+  const cached = _responseCache.get(scopedKey);
+  if (cached && cached.expiresAt > now) {
+    return Promise.resolve(cached.data);
+  }
+  if (_inFlightRequests.has(scopedKey)) {
+    return _inFlightRequests.get(scopedKey);
+  }
+  const req = fetcher()
+    .then((data) => {
+      _responseCache.set(scopedKey, { data, expiresAt: Date.now() + ttlMs });
+      _inFlightRequests.delete(scopedKey);
+      return data;
+    })
+    .catch((err) => {
+      _inFlightRequests.delete(scopedKey);
+      throw err;
+    });
+  _inFlightRequests.set(scopedKey, req);
+  return req;
+};
+
 // Request Interceptor: Agar localstorage me token milega, 
 // toh ye use har request ke header me automatic attach kar dega.
 api.interceptors.request.use(
@@ -48,6 +90,7 @@ export const authService = {
 
   login: async (credentials) => {
     try {
+      invalidateApiCache();
       const response = await api.post('/auth/login', credentials);
       return response.data;
     } catch (error) {
@@ -85,6 +128,7 @@ export const authService = {
           'Content-Type': 'multipart/form-data',
         },
       });
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "File upload failed. Server Error!";
@@ -96,16 +140,30 @@ export const authService = {
 export const jobsService = {
   getAll: async () => {
     try {
-      const response = await api.get('/jobs');
-      return response.data;
+      return await _cachedGet('/jobs', async () => {
+        const response = await api.get('/jobs');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch jobs.";
+    }
+  },
+
+  getMy: async () => {
+    try {
+      return await _cachedGet('/jobs/my', async () => {
+        const response = await api.get('/jobs/my');
+        return response.data;
+      });
+    } catch (error) {
+      throw error.response?.data?.detail || "Failed to fetch your jobs.";
     }
   },
 
   create: async (jobData) => {
     try {
       const response = await api.post('/jobs', jobData);
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to create job.";
@@ -115,6 +173,7 @@ export const jobsService = {
   delete: async (id) => {
     try {
       const response = await api.delete(`/jobs/${id}`);
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to delete job.";
@@ -124,6 +183,7 @@ export const jobsService = {
   update: async (id, jobData) => {
     try {
       const response = await api.put(`/jobs/${id}`, jobData);
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to update job.";
@@ -136,6 +196,7 @@ export const appsService = {
   apply: async (jobId) => {
     try {
       const response = await api.post(`/jobs/${jobId}/apply`);
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to apply for job.";
@@ -144,8 +205,10 @@ export const appsService = {
 
   getAll: async () => {
     try {
-      const response = await api.get('/applications');
-      return response.data;
+      return await _cachedGet('/applications', async () => {
+        const response = await api.get('/applications');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch applications.";
     }
@@ -155,6 +218,7 @@ export const appsService = {
     try {
       const payload = typeof status === 'object' ? status : { status };
       const response = await api.put(`/applications/${appId}/status`, payload);
+      invalidateApiCache();
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to update status.";
@@ -193,6 +257,7 @@ export const savedService = {
   toggle: async (jobId) => {
     try {
       const response = await api.post(`/jobs/${jobId}/save`);
+      invalidateApiCache('/jobs/saved');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to save job.";
@@ -201,8 +266,10 @@ export const savedService = {
 
   getAll: async () => {
     try {
-      const response = await api.get('/jobs/saved');
-      return response.data;
+      return await _cachedGet('/jobs/saved', async () => {
+        const response = await api.get('/jobs/saved');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch saved jobs.";
     }
@@ -213,8 +280,10 @@ export const savedService = {
 export const hrService = {
   getDashboard: async () => {
     try {
-      const response = await api.get('/hr/dashboard');
-      return response.data;
+      return await _cachedGet('/hr/dashboard', async () => {
+        const response = await api.get('/hr/dashboard');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch HR dashboard statistics.";
     }
@@ -222,8 +291,10 @@ export const hrService = {
 
   getInterviews: async () => {
     try {
-      const response = await api.get('/hr/interviews');
-      return response.data;
+      return await _cachedGet('/hr/interviews', async () => {
+        const response = await api.get('/hr/interviews');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch HR interviews.";
     }
@@ -234,8 +305,10 @@ export const hrService = {
 export const logsService = {
   getAll: async () => {
     try {
-      const response = await api.get('/activity-logs');
-      return response.data;
+      return await _cachedGet('/activity-logs', async () => {
+        const response = await api.get('/activity-logs');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch activity logs.";
     }
@@ -243,6 +316,7 @@ export const logsService = {
   clear: async () => {
     try {
       const response = await api.delete('/activity-logs/clear');
+      invalidateApiCache('/activity-logs');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to clear logs.";
@@ -254,8 +328,10 @@ export const logsService = {
 export const skillsTagsService = {
   getTags: async () => {
     try {
-      const response = await api.get('/skills-tags/tags');
-      return response.data;
+      return await _cachedGet('/skills-tags/tags', async () => {
+        const response = await api.get('/skills-tags/tags');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch tags.";
     }
@@ -263,6 +339,7 @@ export const skillsTagsService = {
   addTag: async (tagName) => {
     try {
       const response = await api.post('/skills-tags/tags', { name: tagName });
+      invalidateApiCache('/skills-tags');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to add tag.";
@@ -271,6 +348,8 @@ export const skillsTagsService = {
   deleteTag: async (tagName) => {
     try {
       const response = await api.delete(`/skills-tags/tags/${tagName}`);
+      invalidateApiCache('/skills-tags');
+      invalidateApiCache('/applications');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to delete tag.";
@@ -279,6 +358,7 @@ export const skillsTagsService = {
   assignTag: async (appId, tagName) => {
     try {
       const response = await api.post(`/skills-tags/applications/${appId}/tags`, { tag_name: tagName });
+      invalidateApiCache('/applications');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to assign tag.";
@@ -287,6 +367,7 @@ export const skillsTagsService = {
   removeTag: async (appId, tagName) => {
     try {
       const response = await api.delete(`/skills-tags/applications/${appId}/tags/${tagName}`);
+      invalidateApiCache('/applications');
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to remove tag.";
@@ -294,8 +375,10 @@ export const skillsTagsService = {
   },
   getSkills: async () => {
     try {
-      const response = await api.get('/skills-tags/skills');
-      return response.data;
+      return await _cachedGet('/skills-tags/skills', async () => {
+        const response = await api.get('/skills-tags/skills');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch dynamic skills.";
     }
@@ -306,8 +389,10 @@ export const skillsTagsService = {
 export const profileService = {
   getProfile: async (userId) => {
     try {
-      const response = await api.get(`/profile/${userId}`);
-      return response.data;
+      return await _cachedGet(`/profile/${userId}`, async () => {
+        const response = await api.get(`/profile/${userId}`);
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch profile.";
     }
@@ -315,6 +400,7 @@ export const profileService = {
   updateProfile: async (userId, profileData) => {
     try {
       const response = await api.put(`/profile/${userId}`, profileData);
+      invalidateApiCache(`/profile/${userId}`);
       return response.data;
     } catch (error) {
       throw error.response?.data?.detail || "Failed to update profile.";
@@ -326,8 +412,10 @@ export const profileService = {
 export const resumeService = {
   getMyScore: async () => {
     try {
-      const response = await api.get('/resume/my-score');
-      return response.data;
+      return await _cachedGet('/resume/my-score', async () => {
+        const response = await api.get('/resume/my-score');
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch resume match index.";
     }
@@ -335,8 +423,10 @@ export const resumeService = {
   getAnalysis: async (jobId = null) => {
     try {
       const url = jobId ? `/resume/analysis?job_id=${jobId}` : '/resume/analysis';
-      const response = await api.get(url);
-      return response.data;
+      return await _cachedGet(url, async () => {
+        const response = await api.get(url);
+        return response.data;
+      });
     } catch (error) {
       throw error.response?.data?.detail || "Failed to fetch resume analysis report.";
     }

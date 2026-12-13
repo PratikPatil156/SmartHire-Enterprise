@@ -50,7 +50,7 @@ const JobOpening = () => {
     try {
       setLoading(true);
       const [jobsResult, appsResult] = await Promise.allSettled([
-        jobsService.getAll(),
+        jobsService.getMy(),
         appsService.getAll()
       ]);
 

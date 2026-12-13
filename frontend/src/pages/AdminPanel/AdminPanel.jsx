@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Users, UserCheck, FileText, AlertCircle, 
   Search, Filter, ExternalLink, Download, 
@@ -7,6 +8,7 @@ import {
 import { appsService } from '../../services/api';
 
 const AdminPanel = () => {
+  const navigate = useNavigate();
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,11 +50,11 @@ const AdminPanel = () => {
     
     filteredApps.forEach(app => {
       const row = [
-        `"${app.candidate_name.replace(/"/g, '""')}"`,
-        `"${app.candidate_email.replace(/"/g, '""')}"`,
-        `"${app.job_title.replace(/"/g, '""')}"`,
-        `${app.ai_score}%`,
-        `"${app.status}"`,
+        `"${(app.candidate_name || "").replace(/"/g, '""')}"`,
+        `"${(app.candidate_email || "").replace(/"/g, '""')}"`,
+        `"${(app.job_title || "").replace(/"/g, '""')}"`,
+        `${app.ai_score || 0}%`,
+        `"${app.status || ""}"`,
         `"${app.applied_at || "Recently"}"`
       ].join(",");
       csvContent += row + "\n";
@@ -116,7 +118,7 @@ const AdminPanel = () => {
             <Download size={14} /> Export Report
           </button>
           <button 
-            onClick={() => window.location.href = '/jobopening'}
+            onClick={() => navigate('/jobopening')}
             className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-200 active:scale-95 animate-in fade-in"
           >
             + Create New Job

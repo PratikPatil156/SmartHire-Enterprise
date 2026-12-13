@@ -36,22 +36,26 @@ const SavedJobs = () => {
       setErrorMessage("");
       setSuccessMessage("");
       
-      // 1. Fetch saved jobs from backend
-      const saved = await savedService.getAll();
-      setSavedJobs(saved);
-      
-      // 2. Fetch active applications to mark applied status
-      try {
-        const apps = await appsService.getAll();
-        const appliedIds = new Set(apps.map(app => app.job_id));
-        setAppliedJobIds(appliedIds);
-      } catch (appErr) {
-        console.error("Error loading candidate applications:", appErr);
+      // Load saved jobs, active applications, and resume scores in parallel
+      const [savedResult, appsResult, scoreResult] = await Promise.allSettled([
+        savedService.getAll(),
+        appsService.getAll(),
+        resumeService.getMyScore()
+      ]);
+
+      if (savedResult.status !== 'fulfilled') {
+        throw savedResult.reason;
       }
-      
-      // 3. Fetch resume matching score index to map ATS score to each job
-      try {
-        const scoreData = await resumeService.getMyScore();
+      setSavedJobs(savedResult.value);
+
+      if (appsResult.status === 'fulfilled' && Array.isArray(appsResult.value)) {
+        setAppliedJobIds(new Set(appsResult.value.map(app => app.job_id)));
+      } else if (appsResult.status === 'rejected') {
+        console.error("Error loading candidate applications:", appsResult.reason);
+      }
+
+      if (scoreResult.status === 'fulfilled') {
+        const scoreData = scoreResult.value;
         setHasResume(scoreData.has_resume || false);
         if (scoreData.has_resume && scoreData.recommended_jobs) {
           const matches = {};
@@ -61,8 +65,8 @@ const SavedJobs = () => {
           });
           setJobMatches(matches);
         }
-      } catch (scoreErr) {
-        console.error("Error loading resume match scores:", scoreErr);
+      } else {
+        console.error("Error loading resume match scores:", scoreResult.reason);
       }
       
     } catch (err) {

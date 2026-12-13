@@ -39,15 +39,17 @@ def get_user_profile(user_id: int, db=Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
         
-    # 2. Check if resume exists
-    cursor.execute("SELECT extracted_text FROM resumes WHERE candidate_id = %s", (user_id,))
-    resume_res = cursor.fetchone()
-    resume_text = resume_res["extracted_text"] if resume_res else None
-    
-    # Parse resume details dynamically if present
+    # 2. Check if resume exists (only needed for candidates)
+    resume_res = None
+    resume_text = None
     parsed_phone = "Not Specified"
     parsed_location = "Not Specified"
     parsed_skills = []
+
+    if user["role"] == "candidate":
+        cursor.execute("SELECT extracted_text, overall_score FROM resumes WHERE candidate_id = %s", (user_id,))
+        resume_res = cursor.fetchone()
+        resume_text = resume_res["extracted_text"] if resume_res else None
     
     if resume_text:
         import re
@@ -168,11 +170,9 @@ def get_user_profile(user_id: int, db=Depends(get_db)):
 
     # Calculate Candidate dynamic fields
     if user['role'] == 'candidate':
-        # Retrieve overall resume score
-        cursor.execute("SELECT overall_score FROM resumes WHERE candidate_id = %s", (user_id,))
-        resume_score_res = cursor.fetchone()
-        has_resume = resume_score_res is not None
-        resume_score = resume_score_res["overall_score"] if has_resume else 0
+        # Reuse already-fetched resume row (eliminates duplicate query)
+        has_resume = resume_res is not None
+        resume_score = resume_res.get("overall_score") or 0 if has_resume else 0
         
         # Calculate profile completeness
         total_fields = 8
@@ -283,6 +283,7 @@ def get_user_profile(user_id: int, db=Depends(get_db)):
         "frontend_progress": frontend_progress,
         "interview_progress": interview_progress,
         "placement_insights_title": placement_insights_title,
+        "placement_insights_desc": placement_insights_desc,
         "achievements": profile["achievements"],
         "github_link": profile.get("github_link"),
         "linkedin_link": profile.get("linkedin_link"),

@@ -35,8 +35,8 @@ def get_my_resume_score(current_user=Depends(get_current_user), db=Depends(get_d
         })
     matched_jobs_list.sort(key=lambda x: int(x["match"].replace("%","")), reverse=True)
     
-    # Robustly extract skills using our advanced taxonomy
-    extracted_skills = extract_skills(resume_text)
+    # Robustly extract skills using our advanced taxonomy (cached with cursor)
+    extracted_skills = extract_skills(resume_text, cursor)
     
     # If no skills found, provide some default foundational ones to prevent UI blankness
     if not extracted_skills:
@@ -106,11 +106,12 @@ def get_resume_analysis(job_id: int = None, current_user=Depends(get_current_use
     # Generate the comprehensive ATS insights report
     report = generate_analysis_report(resume_text, target_skills)
     
-    # Sync the database overall_score with the newly calculated ATS score so the overall index updates instantly
+    # Sync the database overall_score only when changed to avoid redundant writes on GET
     try:
         new_overall_score = report["score"]
-        cursor.execute("UPDATE resumes SET overall_score = %s WHERE candidate_id = %s", (new_overall_score, current_user["user_id"]))
-        conn.commit()
+        if resume.get("overall_score") != new_overall_score:
+            cursor.execute("UPDATE resumes SET overall_score = %s WHERE candidate_id = %s", (new_overall_score, current_user["user_id"]))
+            conn.commit()
     except Exception as e:
         print(f"Error syncing overall_score: {e}")
         

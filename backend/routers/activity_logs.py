@@ -50,7 +50,7 @@ def get_activity_logs(current_user=Depends(get_current_user), db=Depends(get_db)
             SELECT * FROM activity_logs 
             WHERE (
                 (user_name = %s AND LOWER(role) = 'candidate' AND action NOT IN ('Logged In', 'Registered', 'Updated Profile'))
-                OR (target = %s AND (LOWER(role) LIKE '%hr%' OR LOWER(role) LIKE '%recruiter%') AND action NOT IN ('Logged In', 'Registered', 'Updated Profile', 'Posted Job', 'Deleted Job', 'Updated Job'))
+                OR (target = %s AND (LOWER(role) LIKE '%%hr%%' OR LOWER(role) LIKE '%%recruiter%%') AND action NOT IN ('Logged In', 'Registered', 'Updated Profile', 'Posted Job', 'Deleted Job', 'Updated Job'))
             )
             ORDER BY id DESC LIMIT 50
         """, (user_name, user_name))
@@ -79,6 +79,15 @@ def clear_activity_logs(current_user=Depends(get_current_user), db=Depends(get_d
     if current_user.get("role") != "hr":
         raise HTTPException(status_code=403, detail="Only HR can clear audit logs.")
     conn, cursor = db
-    cursor.execute("TRUNCATE TABLE activity_logs")
-    conn.commit()
+    cursor.execute("SELECT name FROM users WHERE id = %s", (current_user["user_id"],))
+    user = cursor.fetchone()
+    if user:
+        cursor.execute(
+            """
+            DELETE FROM activity_logs
+            WHERE user_name = %s AND (LOWER(role) LIKE '%%hr%%' OR LOWER(role) LIKE '%%recruiter%%')
+            """,
+            (user["name"],),
+        )
+        conn.commit()
     return {"message": "Audit logs cleared successfully."}

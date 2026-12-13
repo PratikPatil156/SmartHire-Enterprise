@@ -140,7 +140,7 @@ const Candidates = () => {
 
   useEffect(() => {
     setSearchQuery(location.state?.searchQuery || "");
-    if (searchInputRef.current) {
+    if (location.state?.searchQuery && searchInputRef.current) {
       searchInputRef.current.focus();
     }
   }, [location.state]);

@@ -1,34 +1,40 @@
 
 
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
-
-// --- AUTH PAGES ---
-import LoginCandidate from './pages/Auth/LoginCandidate';
-import LoginHR from './pages/Auth/LoginHR';
-import RegisterCandidate from './pages/Auth/RegisterCandidate';
-import RegisterHR from './pages/Auth/RegisterHR';
-
-// --- SHARED & SWITCHABLE PAGES ---
-import CandidateResumeAnalysis from './pages/CandidateResumeAnalysis/CandidateResumeAnalysis';
-import HRResumeAnalysis from './pages/HRResumeAnalysis/HRResumeAnalysis'; 
-import JobOpening from './pages/JobOpening/JobOpening';
-import Candidates from './pages/Candidates/Candidates';
-import CandidatePortal from './pages/CandidatePortal/CandidatePortal';
-import AdminPanel from './pages/AdminPanel/AdminPanel';
-import HRInterviews from './pages/HRInterviews/HRInterviews'; 
-import JobRecommendations from './pages/JobRecommendations/JobRecommendations';
-import HRJobRecommendations from './pages/JobRecommendations/HRJobRecommendations'; 
-import HRProfile from './pages/Profile/HRProfile';
-import StudentProfile from './pages/Profile/StudentProfile';
-import Dashboard from './pages/Dashboard/Dashboard';
-import SkillsAndTags from './pages/SkillsAndTags/SkillsAndTags';
-import ActivityLog from './pages/ActivityLog/ActivityLog';
-import MyApplications from './pages/MyApplications/MyApplications'; 
-import SavedJobs from './pages/SavedJobs/SavedJobs'; 
 import LandingPage from './pages/LandingPage/LandingPage';
+
+// --- AUTH PAGES (Lazy Loaded) ---
+const LoginCandidate = lazy(() => import('./pages/Auth/LoginCandidate'));
+const LoginHR = lazy(() => import('./pages/Auth/LoginHR'));
+const RegisterCandidate = lazy(() => import('./pages/Auth/RegisterCandidate'));
+const RegisterHR = lazy(() => import('./pages/Auth/RegisterHR'));
+
+// --- SHARED & SWITCHABLE PAGES (Lazy Loaded for Fast Mobile Initial Load) ---
+const CandidateResumeAnalysis = lazy(() => import('./pages/CandidateResumeAnalysis/CandidateResumeAnalysis'));
+const HRResumeAnalysis = lazy(() => import('./pages/HRResumeAnalysis/HRResumeAnalysis'));
+const JobOpening = lazy(() => import('./pages/JobOpening/JobOpening'));
+const Candidates = lazy(() => import('./pages/Candidates/Candidates'));
+const CandidatePortal = lazy(() => import('./pages/CandidatePortal/CandidatePortal'));
+const AdminPanel = lazy(() => import('./pages/AdminPanel/AdminPanel'));
+const HRInterviews = lazy(() => import('./pages/HRInterviews/HRInterviews'));
+const JobRecommendations = lazy(() => import('./pages/JobRecommendations/JobRecommendations'));
+const HRJobRecommendations = lazy(() => import('./pages/JobRecommendations/HRJobRecommendations'));
+const HRProfile = lazy(() => import('./pages/Profile/HRProfile'));
+const StudentProfile = lazy(() => import('./pages/Profile/StudentProfile'));
+const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
+const SkillsAndTags = lazy(() => import('./pages/SkillsAndTags/SkillsAndTags'));
+const ActivityLog = lazy(() => import('./pages/ActivityLog/ActivityLog'));
+const MyApplications = lazy(() => import('./pages/MyApplications/MyApplications'));
+const SavedJobs = lazy(() => import('./pages/SavedJobs/SavedJobs'));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center min-h-[60vh] w-full">
+    <div className="animate-spin rounded-full h-10 w-10 border-4 border-indigo-600 border-t-transparent"></div>
+  </div>
+);
 
 // --- ROLE SWITCHER COMPONENTS ---
 const DashboardSwitcher = () => {
@@ -60,7 +66,8 @@ const ResumeAnalysisSwitcher = () => {
 function App() {
   return (
     <Router>
-      <Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
        
         <Route path="/" element={<LandingPage />} />
         
@@ -108,7 +115,8 @@ function App() {
             </div>
           </div>
         } />
-      </Routes>
+        </Routes>
+      </Suspense>
     </Router>
   );
 }

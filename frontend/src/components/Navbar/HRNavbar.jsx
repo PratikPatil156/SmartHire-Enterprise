@@ -114,7 +114,7 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
       }
     };
     fetchDashboard();
-  }, [location.pathname]);
+  }, [savedUser.id]);
 
   useEffect(() => {
     if (showNotifications) {

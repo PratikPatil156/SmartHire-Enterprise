@@ -45,9 +45,9 @@ def get_dynamic_skills(current_user=Depends(get_current_user), db=Depends(get_db
     role = current_user.get("role")
     
     if role == "hr":
-        # Fetch resumes strictly from applications belonging to this specific HR's jobs
+        # Fetch distinct resumes from applications belonging to this specific HR's jobs
         query = """
-            SELECT r.extracted_text 
+            SELECT DISTINCT r.candidate_id, r.extracted_text 
             FROM resumes r
             JOIN applications a ON r.candidate_id = a.candidate_id
             JOIN jobs j ON a.job_id = j.id
@@ -61,26 +61,18 @@ def get_dynamic_skills(current_user=Depends(get_current_user), db=Depends(get_db
         
     resumes = cursor.fetchall()
     
-    from parser_utils import get_all_skills
-    known_skills = get_all_skills(cursor)
+    from parser_utils import extract_skills
+    skill_counts = {}
     
-    skill_counts = {skill: 0 for skill in known_skills}
-    total_resumes = len(resumes)
-    
-    if total_resumes > 0:
-        for r in resumes:
-            text = r["extracted_text"].lower() if r["extracted_text"] else ""
-            for skill in known_skills:
-                # Skill names might contain dot (React.js)
-                pattern = rf"(?:^|[^a-zA-Z0-9]){re.escape(skill.lower())}(?:[^a-zA-Z0-9]|$)"
-                if re.search(pattern, text):
-                    skill_counts[skill] += 1
+    for r in resumes:
+        text = r["extracted_text"] or ""
+        if not text:
+            continue
+        for skill in extract_skills(text, cursor):
+            skill_counts[skill] = skill_counts.get(skill, 0) + 1
                     
-    # Sort and pick top skills
-    sorted_skills = sorted(skill_counts.items(), key=lambda x: x[1], reverse=True)
-    
-    # Filter out skills with 0 count so we only show skills that have active candidates
-    active_skills = [(name, count) for name, count in sorted_skills if count > 0]
+    # Sort and pick top active skills
+    active_skills = sorted(skill_counts.items(), key=lambda x: x[1], reverse=True)
     
     if not active_skills:
         return []

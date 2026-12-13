@@ -40,42 +40,44 @@ const CandidatePortal = () => {
       setLoading(true);
       setErrorMessage("");
       
-      // Fetch resume score & recommendations
-      const scoreData = await resumeService.getMyScore();
+      // Run primary candidate queries in parallel instead of a sequential waterfall
+      const [scoreResult, appsResult, savedResult] = await Promise.allSettled([
+        resumeService.getMyScore(),
+        appsService.getAll(),
+        savedService.getAll()
+      ]);
+
+      if (scoreResult.status !== 'fulfilled') {
+        throw scoreResult.reason;
+      }
+
+      const scoreData = scoreResult.value;
       setHasResume(scoreData.has_resume);
       setOverallScore(scoreData.overall_ai_index || 0);
       setSkills(scoreData.skills || []);
       setFileName(scoreData.file_name || "");
 
-      let loadedJobs = [];
       if (scoreData.has_resume && scoreData.recommended_jobs && scoreData.recommended_jobs.length > 0) {
-        loadedJobs = scoreData.recommended_jobs;
+        setJobs(scoreData.recommended_jobs);
       } else {
         // Fallback to fetch all active job openings from db if no resume is uploaded yet
         const dbJobs = await jobsService.getAll();
-        loadedJobs = dbJobs.map(job => ({
+        setJobs(dbJobs.map(job => ({
           ...job,
-          match: "0%" // Fallback match
-        }));
-      }
-      setJobs(loadedJobs);
-
-      // Fetch active applications to mark applied jobs
-      try {
-        const apps = await appsService.getAll();
-        const appliedIds = new Set(apps.map(app => app.job_id));
-        setAppliedJobIds(appliedIds);
-      } catch (appErr) {
-        console.error("Error loading candidate applications:", appErr);
+          match: "0%"
+        })));
       }
 
-      // Fetch saved jobs to mark bookmarked jobs
-      try {
-        const saved = await savedService.getAll();
-        const savedIds = new Set(saved.map(job => job.id));
-        setSavedJobIds(savedIds);
-      } catch (saveErr) {
-        console.error("Error loading saved jobs:", saveErr);
+      if (appsResult.status === 'fulfilled' && Array.isArray(appsResult.value)) {
+        setAppliedJobIds(new Set(appsResult.value.map(app => app.job_id)));
+      } else if (appsResult.status === 'rejected') {
+        console.error("Error loading candidate applications:", appsResult.reason);
+      }
+
+      if (savedResult.status === 'fulfilled' && Array.isArray(savedResult.value)) {
+        setSavedJobIds(new Set(savedResult.value.map(job => job.id)));
+      } else if (savedResult.status === 'rejected') {
+        console.error("Error loading saved jobs:", savedResult.reason);
       }
 
     } catch (err) {

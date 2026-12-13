@@ -80,13 +80,13 @@ const HRResumeAnalysis = () => {
     
     filteredCandidates.forEach(item => {
       const row = [
-        `"${item.candidate_name.replace(/"/g, '""')}"`,
-        `"${item.candidate_email.replace(/"/g, '""')}"`,
-        `"${item.job_title.replace(/"/g, '""')}"`,
-        `${item.ai_score}%`,
-        `"${getMatchStatus(item.ai_score)}"`,
+        `"${(item.candidate_name || "").replace(/"/g, '""')}"`,
+        `"${(item.candidate_email || "").replace(/"/g, '""')}"`,
+        `"${(item.job_title || "").replace(/"/g, '""')}"`,
+        `${item.ai_score || 0}%`,
+        `"${getMatchStatus(item.ai_score || 0)}"`,
         `"${item.skills ? item.skills.join(", ").replace(/"/g, '""') : ""}"`,
-        `"${item.status}"`
+        `"${item.status || ""}"`
       ].join(",");
       csvContent += row + "\n";
     });

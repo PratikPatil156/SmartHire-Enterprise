@@ -62,12 +62,12 @@ const HRJobRecommendations = () => {
     
     filteredRecs.forEach(rec => {
       const row = [
-        `"${rec.candidate_name.replace(/"/g, '""')}"`,
-        `"${rec.candidate_email.replace(/"/g, '""')}"`,
-        `"${rec.job_title.replace(/"/g, '""')}"`,
-        `${rec.ai_score}%`,
-        `"${getMatchStatus(rec.ai_score)}"`,
-        `"${rec.status}"`
+        `"${(rec.candidate_name || "").replace(/"/g, '""')}"`,
+        `"${(rec.candidate_email || "").replace(/"/g, '""')}"`,
+        `"${(rec.job_title || "").replace(/"/g, '""')}"`,
+        `${rec.ai_score || 0}%`,
+        `"${getMatchStatus(rec.ai_score || 0)}"`,
+        `"${rec.status || ""}"`
       ].join(",");
       csvContent += row + "\n";
     });

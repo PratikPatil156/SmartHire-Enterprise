@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 import mysql.connector
@@ -136,7 +136,7 @@ def get_applications(current_user=Depends(get_current_user), db=Depends(get_db))
 
 # 3. UPDATE APPLICATION STATUS API
 @router.put("/applications/{id}/status")
-def update_application_status(id: int, payload: UpdateStatusSchema, current_user=Depends(get_current_user), db=Depends(get_db)):
+def update_application_status(id: int, payload: UpdateStatusSchema, background_tasks: BackgroundTasks, current_user=Depends(get_current_user), db=Depends(get_db)):
     if current_user.get("role") != "hr":
         raise HTTPException(status_code=403, detail="Only HR can update application status")
     
@@ -168,21 +168,19 @@ def update_application_status(id: int, payload: UpdateStatusSchema, current_user
             WHERE id = %s
         """, (payload.status, payload.interview_date, payload.interview_time, payload.interview_meet_link, passcode, id))
         
-        # Trigger Automated Email Notification
-        try:
-            from email_utils import send_interview_email
-            send_interview_email(
-                app_id=id,
-                candidate_name=app_row["candidate_name"],
-                candidate_email=app_row["candidate_email"],
-                job_title=app_row["job_title"],
-                interview_date=payload.interview_date,
-                interview_time=payload.interview_time,
-                meet_link=payload.interview_meet_link,
-                interview_code=passcode
-            )
-        except Exception as e:
-            print(f"Failed to dispatch email: {e}")
+        # Trigger Automated Email Notification in background so HR UI responds immediately
+        from email_utils import send_interview_email
+        background_tasks.add_task(
+            send_interview_email,
+            app_id=id,
+            candidate_name=app_row["candidate_name"],
+            candidate_email=app_row["candidate_email"],
+            job_title=app_row["job_title"],
+            interview_date=payload.interview_date,
+            interview_time=payload.interview_time,
+            meet_link=payload.interview_meet_link,
+            interview_code=passcode,
+        )
     else:
         cursor.execute("UPDATE applications SET status = %s WHERE id = %s", (payload.status, id))
     conn.commit()
