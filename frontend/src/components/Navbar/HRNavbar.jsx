@@ -327,7 +327,10 @@ const HRNavbar = ({ onToggleSidebar, isSidebarCollapsed }) => {
               <p className="text-[10px] text-slate-400 truncate">{hrEmail}</p>
             </div>
             <button 
-              onClick={() => navigate('/profile')} 
+              onClick={() => {
+                setShowProfileDropdown(false);
+                navigate('/profile');
+              }} 
               className="w-full text-left px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors flex items-center gap-2"
             >
               <User size={14} /> My Profile

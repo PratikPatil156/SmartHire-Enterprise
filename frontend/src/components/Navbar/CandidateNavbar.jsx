@@ -46,6 +46,21 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
   };
 
   useEffect(() => {
+    const syncLocalUser = () => {
+      try {
+        const raw = localStorage.getItem('user');
+        const parsed = raw && raw !== 'undefined' && raw !== 'null' ? JSON.parse(raw) : {};
+        if (parsed?.name) setCandidateName(parsed.name);
+      } catch {
+        // ignore invalid json
+      }
+      setAvatar(localStorage.getItem('student_profile_avatar') || null);
+    };
+    window.addEventListener('profileUpdated', syncLocalUser);
+    return () => window.removeEventListener('profileUpdated', syncLocalUser);
+  }, []);
+
+  useEffect(() => {
     if (savedUser.id) {
       profileService.getProfile(savedUser.id)
         .then(profile => {
@@ -261,7 +276,10 @@ const CandidateNavbar = ({ onToggleSidebar }) => {
               <p className="text-[10px] text-slate-400 truncate">{savedUser.email || "candidate@smarthire.com"}</p>
             </div>
             <button 
-              onClick={() => navigate('/profile')} 
+              onClick={() => {
+                setShowProfileDropdown(false);
+                navigate('/profile');
+              }} 
               className="w-full text-left px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-indigo-600 transition-colors flex items-center gap-2"
             >
               <User size={14} /> My Profile

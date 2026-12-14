@@ -36,6 +36,49 @@ const PageLoader = () => (
   </div>
 );
 
+// Auto-recovers once if a lazy chunk fails due to a fresh deployment; otherwise shows reload prompt.
+class RouteErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    const msg = error?.message || '';
+    const isChunkErr =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      error?.name === 'ChunkLoadError';
+
+    if (isChunkErr && !sessionStorage.getItem('chunk_reload_attempted')) {
+      sessionStorage.setItem('chunk_reload_attempted', '1');
+      window.location.reload();
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
+          <p className="text-slate-700 font-bold text-sm mb-3">Page failed to load. Please tap Reload.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold"
+          >
+            Reload Page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // --- ROLE SWITCHER COMPONENTS ---
 const DashboardSwitcher = () => {
   const role = localStorage.getItem('role');
@@ -66,7 +109,8 @@ const ResumeAnalysisSwitcher = () => {
 function App() {
   return (
     <Router>
-      <Suspense fallback={<PageLoader />}>
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
         <Routes>
        
         <Route path="/" element={<LandingPage />} />
@@ -116,7 +160,8 @@ function App() {
           </div>
         } />
         </Routes>
-      </Suspense>
+        </Suspense>
+      </RouteErrorBoundary>
     </Router>
   );
 }

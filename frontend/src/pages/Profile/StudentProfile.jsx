@@ -8,10 +8,22 @@ import {
 } from 'lucide-react';
 import { profileService } from '../../services/api';
 
+const getSafeSavedUser = () => {
+  try {
+    const raw = localStorage.getItem('user');
+    if (!raw || raw === 'undefined' || raw === 'null') return {};
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
+};
+
 const StudentProfile = () => {
-  const savedUser = JSON.parse(localStorage.getItem('user')) || {};
+  const savedUser = getSafeSavedUser();
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [toast, setToast] = useState(null);
   
   // Profile fields states
@@ -44,20 +56,30 @@ const StudentProfile = () => {
   const fileInputRef = useRef(null);
 
   const showToast = (message, type = 'success') => {
-    setToast({ message, type });
+    const safeMsg = typeof message === 'string'
+      ? message
+      : (message?.message || "Something went wrong.");
+    setToast({ message: safeMsg, type });
     setTimeout(() => {
       setToast(null);
     }, 4500);
   };
 
   useEffect(() => {
+    let isMounted = true;
     const fetchProfile = async () => {
       try {
-        if (!savedUser.id) return;
-        const profile = await profileService.getProfile(savedUser.id);
+        setLoadError("");
+        const currentUser = getSafeSavedUser();
+        if (!currentUser.id) {
+          setLoadError("Session expired. Please log in again.");
+          return;
+        }
+        const profile = await profileService.getProfile(currentUser.id);
+        if (!isMounted) return;
         
-        setName(profile.name || savedUser.name || "");
-        setEmail(profile.email || savedUser.email || "");
+        setName(profile.name || currentUser.name || "");
+        setEmail(profile.email || currentUser.email || "");
         setPhone(profile.phone || "");
         setLocation(profile.location || "");
         setCourse(profile.course_role || "SmartHire Candidate");
@@ -86,7 +108,7 @@ const StudentProfile = () => {
         // Dynamic progress & stats
         setPlacementReady(profile.placement_ready || "10%");
         setProfileStatus(profile.profile_status || "Pending");
-        setProfileCompleted(profile.profile_completed || "1/20");
+        setProfileCompleted(profile.profile_completed || "1/8");
         setBackendProgress(profile.backend_progress || 0);
         setFrontendProgress(profile.frontend_progress || 0);
         setInterviewProgress(profile.interview_progress || 0);
@@ -94,13 +116,17 @@ const StudentProfile = () => {
         setInsightDesc(profile.placement_insights_desc || "Upload your resume to sync your skills.");
       } catch (err) {
         console.error("Failed to load candidate profile:", err);
-        showToast("Error loading profile from database.", "error");
+        if (isMounted) {
+          setLoadError(typeof err === 'string' ? err : (err?.message || "Error loading profile from database."));
+          showToast(err || "Error loading profile from database.", "error");
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
     
     fetchProfile();
+    return () => { isMounted = false; };
   }, []);
 
   const handleAvatarChange = (e) => {
@@ -134,6 +160,7 @@ const StudentProfile = () => {
             certifications: certsInput
           });
           showToast("Profile photo updated successfully!", "success");
+          window.dispatchEvent(new Event('profileUpdated'));
         } catch (err) {
           showToast("Failed to save profile photo to database.", "error");
         }
@@ -144,29 +171,36 @@ const StudentProfile = () => {
 
   const handleSaveProfile = async () => {
     try {
-      if (!savedUser.id) return;
+      const currentUser = getSafeSavedUser();
+      if (!currentUser.id) {
+        showToast("Please log in again to save your profile.", "error");
+        return;
+      }
+      setIsSaving(true);
       
-      const skillsStr = skillsInput.trim();
-      const certsStr = certsInput.trim();
+      const cleanName = (name || "").trim();
+      const skillsStr = (skillsInput || "").trim();
+      const certsStr = (certsInput || "").trim();
       
-      await profileService.updateProfile(savedUser.id, {
-        name: name.trim(),
-        phone: phone.trim(),
-        location: location.trim(),
-        course_role: course.trim(),
-        student_emp_id: studentId.trim(),
-        about: about.trim(),
+      await profileService.updateProfile(currentUser.id, {
+        name: cleanName,
+        phone: (phone || "").trim(),
+        location: (location || "").trim(),
+        course_role: (course || "").trim(),
+        student_emp_id: (studentId || "").trim(),
+        about: (about || "").trim(),
         skills: skillsStr,
         avatar_image: avatarImage,
-        github_link: githubLink.trim(),
-        linkedin_link: linkedinLink.trim(),
-        portfolio_link: portfolioLink.trim(),
+        github_link: (githubLink || "").trim(),
+        linkedin_link: (linkedinLink || "").trim(),
+        portfolio_link: (portfolioLink || "").trim(),
         certifications: certsStr
       });
       
-      // Update local storage user name
-      const updatedUser = { ...savedUser, name: name.trim() };
+      // Update local storage user name and notify Navbar without hard reload
+      const updatedUser = { ...currentUser, name: cleanName || currentUser.name };
       localStorage.setItem('user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new Event('profileUpdated'));
       
       // Parse skills & certs string back into array
       setSkills(skillsStr.split(',').map(s => s.trim()).filter(Boolean));
@@ -174,146 +208,166 @@ const StudentProfile = () => {
       setIsEditing(false);
       showToast("Profile details updated successfully!", "success");
       
-      // Delayed reload to refresh global state Navbar elements
-      setTimeout(() => {
-        window.location.reload();
-      }, 1500);
-      
     } catch (error) {
       showToast(error || "Failed to update profile.", "error");
+    } finally {
+      setIsSaving(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen bg-[#f8fafc]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+      <div className="flex justify-center items-center min-h-[60vh] bg-[#f8fafc]">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600"></div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 bg-[#f8fafc] min-h-screen text-slate-600 w-full font-sans relative pb-16">
+    <div className="bg-[#f8fafc] text-slate-600 w-full font-sans relative pb-12">
+      {loadError && (
+        <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-3 py-1 bg-white border border-rose-200 rounded-lg text-rose-700 hover:bg-rose-100 shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       
-      {/* 1. TOP HEADER - SmartHire Style Banner */}
-      <div className="relative mb-16">
-        {/* Banner Gradient - Matching SmartHire's Professional Vibe */}
-        <div className="h-48 w-full bg-gradient-to-r from-[#0f172a] via-[#1e293b] to-[#3b82f6] rounded-[32px] shadow-xl relative overflow-hidden">
-           {/* Abstract Design Elements */}
-           <div className="absolute top-[-20%] right-[-10%] w-64 h-64 bg-blue-500/10 blur-[80px] rounded-full"></div>
-           <div className="absolute bottom-0 left-0 w-full h-full opacity-10" style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
+      {/* 1. TOP HEADER - Flow-based Responsive Banner + Avatar Card (zero overlap / zero extra whitespace on mobile) */}
+      <div className="mb-8">
+        {/* Banner Gradient */}
+        <div className="h-32 sm:h-44 w-full bg-gradient-to-r from-[#0f172a] via-[#1e293b] to-[#3b82f6] rounded-[24px] sm:rounded-[32px] shadow-xl relative overflow-hidden">
+          <div className="absolute top-[-20%] right-[-10%] w-64 h-64 bg-blue-500/10 blur-[80px] rounded-full"></div>
+          <div className="absolute bottom-0 left-0 w-full h-full opacity-10" style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '24px 24px' }}></div>
         </div>
         
-        {/* Profile Card Overlay */}
-        <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-10 md:-bottom-10 flex flex-col md:flex-row items-center md:items-end gap-4 md:gap-6 text-center md:text-left w-[calc(100%-2rem)] md:w-auto">
-          <div className="relative group">
-            <div className="w-36 h-36 rounded-[30px] bg-white p-1.5 shadow-2xl shadow-slate-200 overflow-hidden">
-              {avatarImage ? (
-                <img src={avatarImage} className="w-full h-full object-cover rounded-[25px]" alt="Candidate Avatar" />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-[25px] flex items-center justify-center text-white text-5xl font-black border border-white/20">
-                  {name ? name.charAt(0) : "?"}
-                </div>
-              )}
-            </div>
-            <button 
-              onClick={() => fileInputRef.current?.click()}
-              className="absolute bottom-2 right-2 p-2.5 bg-blue-600 text-white rounded-xl shadow-lg border-2 border-white transform hover:scale-110 transition-transform cursor-pointer"
-              title="Upload photo"
-            >
-              <Camera size={16} />
-            </button>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleAvatarChange} 
-              accept="image/*" 
-              className="hidden" 
-            />
-          </div>
-          
-          <div className="mb-4">
-            {isEditing ? (
+        {/* Profile Header Row in Normal Flow (overlaps banner cleanly without absolute clipping) */}
+        <div className="px-3 sm:px-8 -mt-14 sm:-mt-16 relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="flex flex-col md:flex-row items-center md:items-end gap-4 md:gap-6 text-center md:text-left min-w-0 flex-1">
+            <div className="relative group shrink-0">
+              <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-[26px] sm:rounded-[30px] bg-white p-1.5 shadow-2xl shadow-slate-200 overflow-hidden">
+                {avatarImage ? (
+                  <img src={avatarImage} className="w-full h-full object-cover rounded-[22px] sm:rounded-[25px]" alt="Candidate Avatar" />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-[22px] sm:rounded-[25px] flex items-center justify-center text-white text-4xl sm:text-5xl font-black border border-white/20">
+                    {name ? name.charAt(0) : "?"}
+                  </div>
+                )}
+              </div>
+              <button 
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="absolute bottom-1.5 right-1.5 p-2 bg-blue-600 text-white rounded-xl shadow-lg border-2 border-white transform hover:scale-110 transition-transform cursor-pointer"
+                title="Upload photo"
+              >
+                <Camera size={15} />
+              </button>
               <input 
-                type="text" 
-                value={name} 
-                onChange={(e) => setName(e.target.value)}
-                className="text-2xl font-black text-slate-800 bg-white border border-slate-200 px-3 py-1.5 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/10 tracking-tight"
+                type="file" 
+                ref={fileInputRef} 
+                onChange={handleAvatarChange} 
+                accept="image/*" 
+                className="hidden" 
               />
-            ) : (
-              <h1 className="text-3xl font-black text-slate-800 md:text-white flex items-center justify-center md:justify-start gap-3 tracking-tight">
-                {name || "Candidate"} <Zap size={22} className="text-amber-500 fill-amber-500" />
-              </h1>
-            )}
+            </div>
             
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 mt-2">
+            <div className="w-full md:w-auto min-w-0 md:pb-2">
               {isEditing ? (
                 <input 
                   type="text" 
-                  value={course} 
-                  onChange={(e) => setCourse(e.target.value)}
-                  className="text-xs font-bold text-slate-500 bg-white border border-slate-200 px-2 py-1 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/10"
+                  value={name} 
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Full Name"
+                  className="w-full max-w-xs text-lg sm:text-2xl font-black text-slate-800 bg-white border border-slate-200 px-3 py-1.5 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 tracking-tight text-center md:text-left"
                 />
               ) : (
-                <p className="text-blue-600 text-[10px] font-black bg-blue-50 px-3 py-1 rounded-lg uppercase tracking-wider border border-blue-100">
-                  {course}
-                </p>
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-800 flex items-center justify-center md:justify-start gap-2 tracking-tight break-words">
+                  {name || "Candidate"} <Zap size={20} className="text-amber-500 fill-amber-500 shrink-0" />
+                </h1>
               )}
               
-              <div className="flex items-center gap-1.5 text-slate-400 text-xs font-bold">
-                <MapPin size={14} /> 
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 mt-2">
                 {isEditing ? (
                   <input 
                     type="text" 
-                    value={location} 
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g. Mumbai, India"
-                    className="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded outline-none focus:ring-2 focus:ring-blue-500/10"
+                    value={course} 
+                    onChange={(e) => setCourse(e.target.value)}
+                    placeholder="Role / Course"
+                    className="w-full sm:w-44 max-w-xs text-xs font-bold text-slate-600 bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 text-center md:text-left"
                   />
                 ) : (
-                  <span>{location || "Not Specified"}</span>
+                  <p className="text-blue-600 text-[10px] font-black bg-blue-50 px-3 py-1 rounded-lg uppercase tracking-wider border border-blue-100">
+                    {course}
+                  </p>
                 )}
+                
+                <div className="flex items-center justify-center gap-1.5 text-slate-400 text-xs font-bold">
+                  <MapPin size={14} className="shrink-0" /> 
+                  {isEditing ? (
+                    <input 
+                      type="text" 
+                      value={location} 
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="e.g. Mumbai, India"
+                      className="w-40 text-xs font-bold text-slate-600 bg-white border border-slate-200 px-2.5 py-1 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                  ) : (
+                    <span>{location || "Not Specified"}</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {isEditing ? (
-          <div className="absolute -bottom-28 right-1/2 translate-x-1/2 md:translate-x-0 md:-bottom-8 md:right-10 flex gap-3 z-10">
-            <button 
-              onClick={() => setIsEditing(false)}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-5 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-            >
-              <X size={14} /> Cancel
-            </button>
-            <button 
-              onClick={handleSaveProfile}
-              className="bg-[#1a56db] hover:bg-blue-700 text-white px-5 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xl shadow-blue-200 transition-all active:scale-[0.95] cursor-pointer whitespace-nowrap"
-            >
-              <Save size={14} /> Save Profile
-            </button>
+          <div className="flex items-center justify-center md:justify-end gap-3 shrink-0 md:pb-2">
+            {isEditing ? (
+              <>
+                <button 
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  disabled={isSaving}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                >
+                  <X size={14} /> Cancel
+                </button>
+                <button 
+                  type="button"
+                  onClick={handleSaveProfile}
+                  disabled={isSaving}
+                  className="bg-[#1a56db] hover:bg-blue-700 text-white px-5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xl shadow-blue-200 transition-all active:scale-[0.95] cursor-pointer whitespace-nowrap disabled:opacity-60"
+                >
+                  <Save size={14} /> {isSaving ? "Saving..." : "Save Profile"}
+                </button>
+              </>
+            ) : (
+              <button 
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="bg-[#0f172a] hover:bg-slate-800 text-white px-6 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xl transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+              >
+                <Edit3 size={14} /> Edit Profile
+              </button>
+            )}
           </div>
-        ) : (
-          <button 
-            onClick={() => setIsEditing(true)}
-            className="absolute -bottom-28 right-1/2 translate-x-1/2 md:translate-x-0 md:-bottom-8 md:right-10 bg-[#0f172a] hover:bg-slate-800 text-white px-6 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xl transition-all active:scale-95 cursor-pointer whitespace-nowrap z-10"
-          >
-            <Edit3 size={14} /> Edit Profile
-          </button>
-        )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-32 md:mt-16 animate-in fade-in duration-300">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 animate-in fade-in duration-300">
         
         {/* 2. LEFT COLUMN - Quick Details */}
         <div className="space-y-6">
-          <div className="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
-            <h3 className="text-slate-300 font-black mb-6 text-[10px] uppercase tracking-[0.2em]">Contact & ID</h3>
-            <div className="space-y-6">
+          <div className="bg-white p-5 sm:p-8 rounded-[24px] sm:rounded-[32px] border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+            <h3 className="text-slate-300 font-black mb-5 sm:mb-6 text-[10px] uppercase tracking-[0.2em]">Contact & ID</h3>
+            <div className="space-y-5 sm:space-y-6">
               
-              <div className="flex items-center gap-5">
+              <div className="flex items-center gap-3.5 sm:gap-5">
                 <div className="p-3 bg-slate-50 rounded-2xl text-slate-400 shrink-0"><GraduationCap size={18} /></div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">Student ID</p>
                   {isEditing ? (
                     <input 
@@ -324,12 +378,12 @@ const StudentProfile = () => {
                       className="text-sm font-bold text-slate-700 bg-white border border-slate-200 px-2 py-1 rounded-lg w-full outline-none focus:ring-2 focus:ring-blue-500/10"
                     />
                   ) : (
-                    <p className="text-sm font-bold text-slate-700">{studentId || "Not assigned"}</p>
+                    <p className="text-sm font-bold text-slate-700 truncate">{studentId || "Not assigned"}</p>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-5 group shrink-0">
+              <div className="flex items-center gap-3.5 sm:gap-5 group shrink-0">
                 <div className="p-3 bg-blue-50 rounded-2xl text-blue-600 shadow-inner shrink-0"><Mail size={18} /></div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">Email Address</p>
@@ -337,9 +391,9 @@ const StudentProfile = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-5 shrink-0">
+              <div className="flex items-center gap-3.5 sm:gap-5 shrink-0">
                 <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-inner shrink-0"><Phone size={18} /></div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">Phone Number</p>
                   {isEditing ? (
                     <input 
@@ -350,14 +404,14 @@ const StudentProfile = () => {
                       className="text-sm font-bold text-slate-700 bg-white border border-slate-200 px-2 py-1 rounded-lg w-full outline-none focus:ring-2 focus:ring-blue-500/10"
                     />
                   ) : (
-                    <p className="text-sm font-bold text-slate-700">{phone || "Not specified"}</p>
+                    <p className="text-sm font-bold text-slate-700 truncate">{phone || "Not specified"}</p>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-5 shrink-0">
+              <div className="flex items-center gap-3.5 sm:gap-5 shrink-0">
                 <div className="p-3 bg-amber-50 rounded-2xl text-amber-600 shadow-inner shrink-0"><MapPin size={18} /></div>
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">Location</p>
                   {isEditing ? (
                     <input 
@@ -368,7 +422,7 @@ const StudentProfile = () => {
                       className="text-sm font-bold text-slate-700 bg-white border border-slate-200 px-2 py-1 rounded-lg w-full outline-none focus:ring-2 focus:ring-blue-500/10"
                     />
                   ) : (
-                    <p className="text-sm font-bold text-slate-700">{location || "Not specified"}</p>
+                    <p className="text-sm font-bold text-slate-700 truncate">{location || "Not specified"}</p>
                   )}
                 </div>
               </div>
@@ -376,7 +430,7 @@ const StudentProfile = () => {
             </div>
           </div>
 
-          <div className="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm">
+          <div className="bg-white p-5 sm:p-8 rounded-[24px] sm:rounded-[32px] border border-slate-100 shadow-sm">
             <h3 className="text-slate-400 font-black mb-5 text-[10px] uppercase tracking-[0.2em]">Tech Stack</h3>
             {isEditing ? (
               <div className="space-y-2">
@@ -411,7 +465,7 @@ const StudentProfile = () => {
           
 
           {/* About Section */}
-          <div className="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm relative overflow-hidden">
+          <div className="bg-white p-5 sm:p-8 rounded-[24px] sm:rounded-[32px] border border-slate-100 shadow-sm relative overflow-hidden">
             <div className="absolute top-0 right-0 p-8 text-slate-50 opacity-20"><User size={80} /></div>
             <h3 className="text-slate-800 font-black mb-4 text-base flex items-center gap-3">
               <User size={20} className="text-blue-600" /> Candidate Biography
@@ -432,7 +486,7 @@ const StudentProfile = () => {
           </div>
 
           {/* Certifications Card */}
-          <div className="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm mt-6">
+          <div className="bg-white p-5 sm:p-8 rounded-[24px] sm:rounded-[32px] border border-slate-100 shadow-sm mt-6">
             <h3 className="text-slate-800 font-black mb-6 text-base flex items-center gap-3">
               <Award size={20} className="text-blue-600" /> Certifications & Licenses
             </h3>
@@ -470,7 +524,7 @@ const StudentProfile = () => {
           </div>
 
           {/* Social & Professional Links Card */}
-          <div className="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm mt-6">
+          <div className="bg-white p-5 sm:p-8 rounded-[24px] sm:rounded-[32px] border border-slate-100 shadow-sm mt-6">
             <h3 className="text-slate-800 font-black mb-6 text-base flex items-center gap-3">
               <Globe size={20} className="text-blue-600" /> Social & Professional Links
             </h3>
@@ -597,7 +651,7 @@ const StudentProfile = () => {
 
       {/* Premium Toast Notification */}
       {toast && (
-        <div className="fixed bottom-8 right-8 z-50 flex items-center gap-3 bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl border border-slate-800 animate-in slide-in-from-bottom-5 fade-in duration-300">
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-8 sm:right-8 z-50 flex items-center justify-between gap-3 bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl border border-slate-800 animate-in slide-in-from-bottom-5 fade-in duration-300">
           <div className={`p-1.5 rounded-lg ${
             toast.type === 'success' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
           }`}>
